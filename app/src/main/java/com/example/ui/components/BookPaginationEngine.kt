@@ -450,8 +450,7 @@ enum class ReaderToolKind(val key: String, val label: String, val shortLabel: St
     LETTER_SPACING("letter_spacing", "Harf Arası", "Harf"),
     LINE_SPACING("line_spacing", "Satır Aralığı", "Satır"),
     VERTICAL_OFFSET("vertical_offset", "Dikey Kaydırma", "Dikey"),
-    KEEP_SCREEN_ON("keep_screen_on", "Ekranı Açık Tut", "Ekran"),
-    MINI_COUNTER("mini_counter", "Tekrar Sayacı", "Sayaç")
+    KEEP_SCREEN_ON("keep_screen_on", "Ekranı Açık Tut", "Ekran")
 }
 
 /**
@@ -474,8 +473,6 @@ object ActiveReaderToolsController {
         private set
     var keepScreenOn by mutableStateOf(false)
         private set
-    var showMiniCounter by mutableStateOf(false)
-        private set
 
     var isToolsFlyoutOpen by mutableStateOf(false)
     var activeAdjustmentTool by mutableStateOf<ReaderToolKind?>(null)
@@ -483,7 +480,6 @@ object ActiveReaderToolsController {
     private var openCategoryHandler: (() -> Unit)? = null
     private var openSearchHandler: (() -> Unit)? = null
     private var toggleKeepScreenOnHandler: (() -> Unit)? = null
-    private var toggleMiniCounterHandler: (() -> Unit)? = null
     private var changeFontSizeHandler: ((Int) -> Unit)? = null
     private var resetFontSizeHandler: (() -> Unit)? = null
     private var changeLetterSpacingHandler: ((Float) -> Unit)? = null
@@ -510,9 +506,7 @@ object ActiveReaderToolsController {
         onResetVerticalOffset: () -> Unit,
         onOpenSearch: (() -> Unit)? = null,
         keepScreenOn: Boolean = false,
-        showMiniCounter: Boolean = false,
-        onToggleKeepScreenOn: (() -> Unit)? = null,
-        onToggleMiniCounter: (() -> Unit)? = null
+        onToggleKeepScreenOn: (() -> Unit)? = null
     ) {
         isReaderOpen = true
         activeZikirKey = zikirKey
@@ -521,11 +515,9 @@ object ActiveReaderToolsController {
         this.lineSpacingOffset = lineSpacingOffset
         this.verticalOffsetDp = verticalOffsetDp
         this.keepScreenOn = keepScreenOn
-        this.showMiniCounter = showMiniCounter
         openCategoryHandler = onOpenCategory
         openSearchHandler = onOpenSearch
         toggleKeepScreenOnHandler = onToggleKeepScreenOn
-        toggleMiniCounterHandler = onToggleMiniCounter
         changeFontSizeHandler = onChangeFontSize
         resetFontSizeHandler = onResetFontSize
         changeLetterSpacingHandler = onChangeLetterSpacing
@@ -541,13 +533,11 @@ object ActiveReaderToolsController {
             isReaderOpen = false
             activeZikirKey = null
             keepScreenOn = false
-            showMiniCounter = false
             isToolsFlyoutOpen = false
             activeAdjustmentTool = null
             openCategoryHandler = null
             openSearchHandler = null
             toggleKeepScreenOnHandler = null
-            toggleMiniCounterHandler = null
             changeFontSizeHandler = null
             resetFontSizeHandler = null
             changeLetterSpacingHandler = null
@@ -591,10 +581,6 @@ object ActiveReaderToolsController {
             ReaderToolKind.KEEP_SCREEN_ON -> {
                 activeAdjustmentTool = null
                 toggleKeepScreenOnHandler?.invoke()
-            }
-            ReaderToolKind.MINI_COUNTER -> {
-                activeAdjustmentTool = null
-                toggleMiniCounterHandler?.invoke()
             }
             else -> {
                 activeAdjustmentTool = tool

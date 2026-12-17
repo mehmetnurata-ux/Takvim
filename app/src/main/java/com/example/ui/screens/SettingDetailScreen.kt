@@ -97,6 +97,7 @@ fun SettingDetailScreen(
     allSideMenuItems: List<SideMenuItem> = emptyList(),
     allQuickActions: List<QuickAccessItem> = emptyList(),
     onOpenActionPicker: (Int?) -> Unit = {},
+    onOpenSideMenuPinPicker: () -> Unit = {},
     onBack: () -> Unit,
     onScrollStateChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -262,7 +263,8 @@ fun SettingDetailScreen(
                             SideMenuSettingsSection(
                                 allSideMenuItems = allSideMenuItems,
                                 prefsManager = quickAccessPrefs,
-                                primaryColor = primaryColor
+                                primaryColor = primaryColor,
+                                onOpenPinPicker = onOpenSideMenuPinPicker
                             )
                         }
                     }
@@ -282,13 +284,6 @@ fun SettingDetailScreen(
                 "nav_bar" -> {
                     item {
                         NavBarSettingsContent(
-                            primaryColor = primaryColor
-                        )
-                    }
-                }
-                "counter_settings" -> {
-                    item {
-                        ZikirCounterSettingsContent(
                             primaryColor = primaryColor
                         )
                     }

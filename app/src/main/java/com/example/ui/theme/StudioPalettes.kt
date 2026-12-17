@@ -39,63 +39,69 @@ data class StudioPalette(
 )
 
 object StudioPalettes {
-    // Palet 1: Klasik Stüdyo Seti (20 Ayırt Edilebilir Net Renk)
+    val glassColors: List<Color> = listOf(
+        Color(0x00FFFFFF), // Tam Cam (%100 Şeffaf)
+        Color(0x0DFFFFFF), // Ultra İnce Cam (%95 Şeffaf)
+        Color(0x40FFFFFF)  // Buzlu Cam (%75 Şeffaf)
+    )
+
+    // Palet 1: Ortak 14 Tema & Kapak Rengi + 6 Tamamlayıcı (Toplam 20 Renk)
     val Palette1 = StudioPalette(
         id = 1,
-        name = "Klasik",
+        name = "Tema & Kapak",
         colors = listOf(
-            // Row 1 (10 Colors)
+            // Row 1 (10 Colors — Varsayılan Tema/Sistem 7 renk + Canlı Tema/Kapak ilk 3 renk)
+            Color(0xFF1E293B), // Antrasit (Varsayılan Tema 1)
+            Color(0xFF2264E5), // Canlı Mavi (Varsayılan Tema 2)
+            Color(0xFF00C16C), // Canlı Yeşil (Varsayılan Tema 3)
+            Color(0xFFF59E0B), // Hardal (Varsayılan Tema 4)
+            Color(0xFF9855F6), // Mor (Varsayılan Tema 5)
+            Color(0xFFEB3B5A), // Pembe (Varsayılan Tema 6)
+            Color(0xFFFFD000), // Sarı (Varsayılan Tema 7)
+            Color(0xFF0A192F), // Koyu Navy Blue (Canlı Tema/Kapak 1)
+            Color(0xFF59057B), // Derin Mor (Canlı Tema/Kapak 2)
+            Color(0xFFAB0E86), // Magenta (Canlı Tema/Kapak 3)
+            // Row 2 (10 Colors — Canlı Tema/Kapak kalan 4 renk + 6 tamamlayıcı renk)
+            Color(0xFFBB2253), // Koyu Vişne (Canlı Tema/Kapak 4)
+            Color(0xFFC70D3A), // Kızıl Kırmızı (Canlı Tema/Kapak 5)
+            Color(0xFFE01171), // Canlı Fuşya (Canlı Tema/Kapak 6)
+            Color(0xFFEC185D), // Parlak Pembe (Canlı Tema/Kapak 7)
             Color(0xFFFFFFFF), // Saf Beyaz
             Color(0xFF000000), // Saf Siyah
-            Color(0xFF008751), // Zümrüt Yeşil
-            Color(0xFFD32F2F), // Bayrak Kırmızısı
-            Color(0xFFFFD700), // Sarı
-            Color(0xFF0F172A), // Lacivert
-            Color(0xFF1E293B), // Antrasit
-            Color(0xFF64748B), // Koyu Gri
-            Color(0xFFD2D6D7), // Açık Gri
-            Color(0xFF0284C7), // Mavi
-            // Row 2 (10 Colors - Son 3'ü Şeffaf/Buzlu Cam Seçenekleri)
-            Color(0xFF38BDF8), // Açık Mavi
+            Color(0xFF0F172A), // Gece Lacivert
+            Color(0xFF0284C7), // Gök Mavi
             Color(0xFF06B6D4), // Siyan
-            Color(0xFF10B981), // Zümrüt
-            Color(0xFF84CC16), // Limon
-            Color(0xFFEAB308), // Altın Sarı
-            Color(0xFFF97316), // Turuncu
-            Color(0xFFEF4444), // Kırmızı
-            Color(0x00FFFFFF), // Tam Cam (%100 Şeffaf)
-            Color(0x0DFFFFFF), // Ultra İnce Cam (%95 Şeffaf)
-            Color(0x40FFFFFF)  // Buzlu Cam (%75 Şeffaf)
+            Color(0xFFD32F2F)  // Kırmızı
         )
     )
 
-    // Palet 2: Canlı Kapak & Lazer Vurgu Serisi (20 Renk)
+    // Palet 2: Koyu Kapak, Metal Kapak & Vurgu Serisi (20 Renk)
     val Palette2 = StudioPalette(
         id = 2,
-        name = "Canlı & Vurgu",
+        name = "Koyu, Metal & Vurgu",
         colors = listOf(
-            // Row 1 (10 Colors)
-            Color(0xFF0A192F), // Koyu Okyanus Lacivert
-            Color(0xFF59057B), // Derin Mor
-            Color(0xFFAB0E86), // Orkide Magenta
-            Color(0xFFBB2253), // Koyu Vişne
-            Color(0xFFE63946), // Parlak Kırmızı
-            Color(0xFFE01171), // Canlı Fuşya
-            Color(0xFFFF007F), // Sıcak Elektrik Pembe
-            Color(0xFF008751), // Zümrüt Yeşili
-            Color(0xFFD32F2F), // Canlı Kırmızı
-            Color(0xFFFFD500), // Canlı Güneş Sarı
-            // Row 2 (10 Colors)
+            // Row 1 (10 Colors — Koyu Kapak 6 tekil renk + Metal Kapak ilk 4 renk)
+            Color(0xFF1A365D), // Klasik Navy Blue
+            Color(0xFF2D3748), // Koyu Antrasit
+            Color(0xFF3F4E5A), // Antrasit Çelik
+            Color(0xFF540D18), // Koyu Bordo
+            Color(0xFF781826), // Klasik Bordo
+            Color(0xFF8C253B), // Canlı Bordo
+            Color(0xFF232B32), // Titanyum Çelik
+            Color(0xFF343B42), // Gunmetal Tabanca Metali
+            Color(0xFF4A525A), // Antrasit Çelik Metal
+            Color(0xFF3A424A), // Çelik Duman
+            // Row 2 (10 Colors — Metal Kapak kalan 3 renk + 7 vurgu/klasik renk)
+            Color(0xFF2E353D), // Volkanik Metal
+            Color(0xFF2A3A4A), // Oksit Kobalt Metal
+            Color(0xFF1B1D22), // Derin Karbon Platin
+            Color(0xFF008751), // Zümrüt Yeşil
             Color(0xFFD4AF37), // Şampanya Altın
             Color(0xFFFFB300), // Kehribar Sarı
-            Color(0xFFE5B869), // Varak Altın
-            Color(0xFFC4F226), // Lazer Tenis Yeşili
             Color(0xFF00E5FF), // Elektrik Siyan
             Color(0xFF0077B6), // Safir Mavi
             Color(0xFF8B5CF6), // Elektrik Mor
-            Color(0xFFFF2A85), // Neon Fuşya
-            Color(0xFFFF4E36), // Mercan Kor
-            Color(0xFFFF6D00)  // Enerjik Neon Turuncu
+            Color(0xFFFF6D00)  // Neon Turuncu
         )
     )
 
@@ -281,6 +287,12 @@ object StudioPalettes {
 
     val allPalettes = listOf(
         Palette1, Palette2, Palette3, Palette4,
+        Palette5, Palette6, Palette7, Palette8
+    )
+
+    val widgetBgPalettes = listOf(
+        Palette1.copy(colors = Palette1.colors.take(17) + glassColors),
+        Palette2, Palette3, Palette4,
         Palette5, Palette6, Palette7, Palette8
     )
 }

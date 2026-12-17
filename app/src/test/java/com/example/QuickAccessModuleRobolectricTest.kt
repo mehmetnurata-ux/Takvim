@@ -146,14 +146,88 @@ class QuickAccessModuleRobolectricTest {
     fun catalogStartsEmptyInTemplateMode_andProvidesTopActionShortcutsAndCalendarModes() {
         assertEquals(0, ZikirDataStore.CORE_CARD_COUNT)
         val items = DelailulQuickAccessCatalog.buildSideMenuItems()
-        assertEquals(4, items.size)
         assertTrue(items.any { it.id == DelailulQuickAccessCatalog.SIDE_MODE_DAILY_ID })
         assertTrue(items.any { it.id == DelailulQuickAccessCatalog.SIDE_MODE_WEEKLY_ID })
         assertTrue(items.any { it.id == DelailulQuickAccessCatalog.SIDE_MODE_MONTHLY_ID })
         assertTrue(items.any { it.id == DelailulQuickAccessCatalog.SIDE_MODE_YEARLY_ID })
+        assertTrue(items.any { it.id == "sec_settings" })
+        assertTrue(items.any { it.id == "tool_eye_filter" })
+        assertTrue(items.any { it.id == "set_themes_appearance" })
         val topActions = DelailulQuickAccessCatalog.buildSideMenuTopActionItems()
         assertTrue(topActions.any { it.id == DelailulQuickAccessCatalog.SIDE_TOP_RESUME_ID })
-        assertTrue(topActions.any { it.id == DelailulQuickAccessCatalog.SIDE_TOP_AMOLED_ID })
+        assertTrue(topActions.any { it.id == DelailulQuickAccessCatalog.SIDE_TOP_TODAY_ID })
+        assertTrue(topActions.any { it.id == DelailulQuickAccessCatalog.SIDE_TOP_HOME_ID })
+        assertTrue(topActions.any { it.id == DelailulQuickAccessCatalog.SIDE_TOP_RECORDS_ID })
+    }
+
+    @Test
+    fun sideMenu_supportsDefaultHidden_pinning_andCustomOrderingPersistence() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefsName = testPrefsName("rich_side_menu_pins_order")
+        context.getSharedPreferences(prefsName, Context.MODE_PRIVATE).edit().clear().commit()
+
+        val allIds = DelailulQuickAccessCatalog.buildAllSideMenuSettingItems().map { it.id }
+        val quickActions = DelailulQuickAccessCatalog.buildQuickActions()
+        val manager = QuickAccessPreferencesManager(prefsName = prefsName).apply {
+            load(
+                context = context,
+                allSideMenuIds = allIds,
+                allQuickActionIds = quickActions.map { it.id },
+                defaultQuickSlots = DelailulQuickAccessCatalog.defaultQuickSlotIds,
+                defaultHiddenSideMenu = DelailulQuickAccessCatalog.defaultHiddenSideMenuIds
+            )
+        }
+
+        // Default hidden set applies cleanly on initial load
+        assertEquals(DelailulQuickAccessCatalog.defaultHiddenSideMenuIds, manager.hiddenSideMenuIds)
+        assertFalse(manager.hiddenSideMenuIds.contains(DelailulQuickAccessCatalog.SIDE_MODE_DAILY_ID))
+
+        // Pin a category entry
+        val pinEntry = com.example.ui.quickaccess.PinnedSideMenuEntry(
+            id = "pin_cat_test1",
+            kind = "category",
+            title = "Kişisel Notlar",
+            subtitle = "Kategori (2 not)",
+            targetId = "test1",
+            secondaryId = "records"
+        )
+        assertTrue(manager.pinSideMenuEntry(context, pinEntry))
+        assertEquals(listOf(pinEntry), manager.pinnedSideMenuItems)
+        assertTrue(manager.sideMenuOrder.contains("pin_cat_test1"))
+
+        // Move a side menu item in custom order
+        val firstId = manager.sideMenuOrder.first()
+        val secondId = manager.sideMenuOrder[1]
+        manager.moveSideMenuItemInOrder(context, firstId, secondId, moveDown = true)
+        assertTrue(manager.isSideMenuOrderCustom)
+        assertEquals(secondId, manager.sideMenuOrder.first())
+
+        // Reload and verify persistence
+        val reloaded = QuickAccessPreferencesManager(prefsName = prefsName).apply {
+            load(
+                context = context,
+                allSideMenuIds = allIds,
+                allQuickActionIds = quickActions.map { it.id },
+                defaultQuickSlots = DelailulQuickAccessCatalog.defaultQuickSlotIds,
+                defaultHiddenSideMenu = DelailulQuickAccessCatalog.defaultHiddenSideMenuIds
+            )
+        }
+        assertEquals(listOf(pinEntry), reloaded.pinnedSideMenuItems)
+        assertEquals(secondId, reloaded.sideMenuOrder.first())
+
+        // Reset order and unpin
+        reloaded.resetSideMenuOrder(context)
+        assertFalse(reloaded.isSideMenuOrderCustom)
+        reloaded.unpinSideMenuEntry(context, "pin_cat_test1")
+        assertTrue(reloaded.pinnedSideMenuItems.isEmpty())
+
+        // Toggle visibility then reset to defaults
+        reloaded.showAllSideMenuButtons(context)
+        assertTrue(reloaded.hiddenSideMenuIds.isEmpty())
+        reloaded.resetSideMenuButtonsToDefault(context)
+        assertEquals(DelailulQuickAccessCatalog.defaultHiddenSideMenuIds, reloaded.hiddenSideMenuIds)
+
+        context.getSharedPreferences(prefsName, Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     @Test
@@ -2019,8 +2093,6 @@ class QuickAccessModuleRobolectricTest {
         composeTestRule.onNodeWithText("${totalCount - 1}/$totalCount").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("side_menu_item_${DelailulQuickAccessCatalog.SIDE_TOP_RESUME_ID}")
             .assertDoesNotExist()
-        composeTestRule.onNodeWithTag("side_menu_item_${DelailulQuickAccessCatalog.SIDE_TOP_AMOLED_ID}")
-            .assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("side_menu_show_all_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -2288,17 +2360,14 @@ class QuickAccessModuleRobolectricTest {
     }
 
     @Test
-    fun zikirmatikReaderCounter_and_keepScreenOn_controlsWorkEndToEnd() {
+    fun keepScreenOn_controlWorksEndToEnd() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context.getSharedPreferences("app_main_prefs", Context.MODE_PRIVATE).edit().clear().commit()
-        context.getSharedPreferences("zikir_reader_counter_prefs", Context.MODE_PRIVATE).edit().clear().commit()
         com.example.ui.screens.ElementVisibilityManager.load(context)
-        com.example.ui.components.ZikirCounterPreferences.resetSettingsToDefault(context)
 
         var keepScreenToggled = 0
-        var counterToggled = 0
         ActiveReaderToolsController.attach(
-            zikirKey = "test_counter_reader",
+            zikirKey = "test_keep_screen_reader",
             fontSizePx = 44,
             letterSpacingOffset = 0f,
             lineSpacingOffset = 0,
@@ -2313,85 +2382,15 @@ class QuickAccessModuleRobolectricTest {
             onChangeVerticalOffset = {},
             onResetVerticalOffset = {},
             keepScreenOn = true,
-            showMiniCounter = true,
-            onToggleKeepScreenOn = { keepScreenToggled++ },
-            onToggleMiniCounter = { counterToggled++ }
+            onToggleKeepScreenOn = { keepScreenToggled++ }
         )
 
         try {
             ActiveReaderToolsController.selectTool(ReaderToolKind.KEEP_SCREEN_ON)
-            ActiveReaderToolsController.selectTool(ReaderToolKind.MINI_COUNTER)
             assertEquals(1, keepScreenToggled)
-            assertEquals(1, counterToggled)
             assertEquals(null, ActiveReaderToolsController.activeAdjustmentTool)
-
-            var dismissed = false
-            composeTestRule.setContent {
-                com.example.ui.components.ZikirmatikReaderCounter(
-                    title = "Tekrar Sayacı",
-                    counterKey = "test_counter_reader",
-                    onDismiss = { dismissed = true }
-                )
-            }
-
-            composeTestRule.onNodeWithTag("zikirmatik_reader_counter").assertIsDisplayed()
-
-            repeat(3) {
-                composeTestRule.onNodeWithTag("reader_counter_increment_btn").performClick()
-            }
-            composeTestRule.waitForIdle()
-            assertEquals(3, com.example.ui.components.ZikirCounterPreferences.loadCount(context, "test_counter_reader"))
-
-            composeTestRule.onNodeWithTag("reader_counter_mode_${com.example.ui.components.ZikirCounterPreferences.FEEDBACK_SOUND}")
-                .performClick()
-            composeTestRule.waitForIdle()
-            assertEquals(
-                com.example.ui.components.ZikirCounterPreferences.FEEDBACK_SOUND,
-                com.example.ui.components.ZikirCounterPreferences.config.feedbackMode
-            )
-
-            composeTestRule.onNodeWithTag("reader_counter_reset_btn").performClick()
-            composeTestRule.waitForIdle()
-            assertEquals(0, com.example.ui.components.ZikirCounterPreferences.loadCount(context, "test_counter_reader"))
-
-            // Sola/sağa kaydırma ile hazır tema renkleri arasında geçiş
-            assertEquals("dark", com.example.ui.components.ZikirCounterPreferences.config.themePresetId)
-            composeTestRule.onNodeWithTag("reader_counter_digit_area").performTouchInput { swipeLeft() }
-            composeTestRule.waitForIdle()
-            assertEquals("theme", com.example.ui.components.ZikirCounterPreferences.config.themePresetId)
-
-            composeTestRule.onNodeWithTag("reader_counter_digit_area").performTouchInput { swipeRight() }
-            composeTestRule.waitForIdle()
-            assertEquals("dark", com.example.ui.components.ZikirCounterPreferences.config.themePresetId)
-
-            // Yukarı/aşağı kaydırma ile sayaç modları arasında geçiş
-            assertEquals(
-                com.example.ui.components.ZikirCounterStyle.LED_7_SEGMENT.id,
-                com.example.ui.components.ZikirCounterPreferences.config.counterStyleId
-            )
-            composeTestRule.onNodeWithTag("reader_counter_digit_area").performTouchInput {
-                swipeUp(startY = (bottom - 2f).coerceAtLeast(top), endY = top - 60f)
-            }
-            composeTestRule.waitForIdle()
-            assertEquals(
-                com.example.ui.components.ZikirCounterStyle.STANDART.id,
-                com.example.ui.components.ZikirCounterPreferences.config.counterStyleId
-            )
-
-            composeTestRule.onNodeWithTag("reader_counter_digit_area").performTouchInput {
-                swipeDown(startY = (top + 2f).coerceAtMost(bottom), endY = bottom + 60f)
-            }
-            composeTestRule.waitForIdle()
-            assertEquals(
-                com.example.ui.components.ZikirCounterStyle.LED_7_SEGMENT.id,
-                com.example.ui.components.ZikirCounterPreferences.config.counterStyleId
-            )
-
-            composeTestRule.onNodeWithTag("reader_counter_close_btn").performClick()
-            composeTestRule.waitForIdle()
-            assertTrue(dismissed)
         } finally {
-            ActiveReaderToolsController.detach("test_counter_reader")
+            ActiveReaderToolsController.detach("test_keep_screen_reader")
         }
     }
 
@@ -2769,121 +2768,6 @@ class QuickAccessModuleRobolectricTest {
         composeTestRule.onNodeWithTag("reader_progress_bar").assertDoesNotExist()
         composeTestRule.onNodeWithTag("reader_next_section_button").assertDoesNotExist()
         composeTestRule.onNodeWithTag("reader_page_indicator").assertIsDisplayed()
-    }
-
-    @Test
-    fun zikirCounterSettings_modesAndThemes_persistAndSyncWithCounter() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        context.getSharedPreferences("zikir_reader_counter_prefs", Context.MODE_PRIVATE).edit().clear().commit()
-        com.example.ui.components.ZikirCounterPreferences.resetSettingsToDefault(context)
-
-        composeTestRule.setContent {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                com.example.ui.screens.ZikirCounterSettingsContent(
-                    primaryColor = Color(0xFF006494)
-                )
-            }
-        }
-
-        com.example.ui.components.ZikirCounterStyle.entries.forEach { style ->
-            composeTestRule.onNodeWithTag("counter_style_${style.id}")
-                .performScrollTo()
-                .assertIsDisplayed()
-        }
-
-        composeTestRule.onNodeWithTag("counter_style_${com.example.ui.components.ZikirCounterStyle.KALIN_DIJITAL.id}")
-            .performScrollTo()
-            .performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(
-            com.example.ui.components.ZikirCounterStyle.KALIN_DIJITAL.id,
-            com.example.ui.components.ZikirCounterPreferences.config.counterStyleId
-        )
-
-        composeTestRule.onNodeWithTag("counter_settings_preview_container")
-            .performScrollTo()
-            .assertIsDisplayed()
-
-        com.example.ui.components.ZikirCounterSizePreset.entries.forEach { preset ->
-            composeTestRule.onNodeWithTag("counter_size_${preset.id}")
-                .performScrollTo()
-                .assertIsDisplayed()
-        }
-
-        composeTestRule.onNodeWithTag("counter_size_${com.example.ui.components.ZikirCounterSizePreset.KUCUK.id}")
-            .performScrollTo()
-            .performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(
-            com.example.ui.components.ZikirCounterSizePreset.KUCUK.id,
-            com.example.ui.components.ZikirCounterPreferences.config.sizePresetId
-        )
-        assertEquals(86f, com.example.ui.components.ZikirCounterPreferences.config.heightDp)
-
-        composeTestRule.onNodeWithTag("counter_size_${com.example.ui.components.ZikirCounterSizePreset.ORTA.id}")
-            .performScrollTo()
-            .performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(
-            com.example.ui.components.ZikirCounterSizePreset.ORTA.id,
-            com.example.ui.components.ZikirCounterPreferences.config.sizePresetId
-        )
-        assertEquals(98f, com.example.ui.components.ZikirCounterPreferences.config.heightDp)
-
-        composeTestRule.onNodeWithTag("counter_theme_glass")
-            .performScrollTo()
-            .performClick()
-        composeTestRule.waitForIdle()
-        assertEquals("glass", com.example.ui.components.ZikirCounterPreferences.config.themePresetId)
-        assertEquals("#0F172A", com.example.ui.components.ZikirCounterPreferences.config.bgColorHex)
-        assertEquals(0.30f, com.example.ui.components.ZikirCounterPreferences.config.bgAlpha)
-        assertEquals(0.52f, com.example.ui.components.ZikirCounterPreferences.config.borderAlpha)
-
-        composeTestRule.onNodeWithTag("counter_theme_frosted_dark")
-            .performScrollTo()
-            .performClick()
-        composeTestRule.waitForIdle()
-        assertEquals("frosted_dark", com.example.ui.components.ZikirCounterPreferences.config.themePresetId)
-        assertEquals("#0F172A", com.example.ui.components.ZikirCounterPreferences.config.bgColorHex)
-        assertEquals(0.82f, com.example.ui.components.ZikirCounterPreferences.config.bgAlpha)
-        assertEquals(0f, com.example.ui.components.ZikirCounterPreferences.config.borderWidthDp)
-
-        composeTestRule.onNodeWithTag("counter_theme_emerald")
-            .performScrollTo()
-            .performClick()
-        composeTestRule.waitForIdle()
-        assertEquals("emerald", com.example.ui.components.ZikirCounterPreferences.config.themePresetId)
-        assertEquals("#064E3B", com.example.ui.components.ZikirCounterPreferences.config.bgColorHex)
-
-        com.example.ui.components.ZikirCounterPreferences.setPosition(context, 0.25f, 0.40f)
-        composeTestRule.onNodeWithTag("counter_lock_position_switch")
-            .performScrollTo()
-            .performClick()
-        composeTestRule.waitForIdle()
-
-        val reloaded = com.example.ui.components.ZikirCounterPreferences.load(context)
-        assertEquals(com.example.ui.components.ZikirCounterStyle.KALIN_DIJITAL.id, reloaded.counterStyleId)
-        assertEquals(com.example.ui.components.ZikirCounterSizePreset.ORTA.id, reloaded.sizePresetId)
-        assertEquals("emerald", reloaded.themePresetId)
-        assertTrue(reloaded.isPositionLocked)
-        assertEquals(0.5f, reloaded.posXFraction)
-        assertEquals(-1f, reloaded.posYFraction)
-
-        composeTestRule.onNodeWithTag("counter_settings_reset_btn")
-            .performScrollTo()
-            .performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(
-            com.example.ui.components.ZikirCounterStyle.LED_7_SEGMENT.id,
-            com.example.ui.components.ZikirCounterPreferences.config.counterStyleId
-        )
-        assertEquals(
-            com.example.ui.components.ZikirCounterSizePreset.BUYUK.id,
-            com.example.ui.components.ZikirCounterPreferences.config.sizePresetId
-        )
-        assertEquals(110f, com.example.ui.components.ZikirCounterPreferences.config.heightDp)
-        assertEquals("dark", com.example.ui.components.ZikirCounterPreferences.config.themePresetId)
-        assertEquals(-1f, com.example.ui.components.ZikirCounterPreferences.config.posYFraction)
     }
 
     @Test

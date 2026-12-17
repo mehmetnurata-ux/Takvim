@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,16 +35,18 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -51,18 +57,34 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.preferences.AppPrefStore
-import com.example.data.preferences.AppPreferencesManager
+import com.example.dream.DreamCalendarManager
 import com.example.ui.components.AppSwitch
-import com.example.ui.components.ArabicSeparatorManager
+import com.example.ui.components.DeskClockStyle
+import com.example.ui.components.SleepStatusHeaderPanel
 import com.example.ui.theme.AppThemeColors
-import com.example.ui.theme.CoverPalette1Colors
-import com.example.ui.theme.CoverPalette2Colors
-import com.example.ui.theme.CoverPaletteMetalColors
+import com.example.ui.theme.LocalTurkishFontFamily
+import com.example.ui.theme.MixedCardColors
 import com.example.ui.theme.OnSurfaceLight
 import com.example.ui.theme.PureWhite
+import com.example.ui.theme.StudioColorPickerPanel
+import com.example.ui.theme.StudioPalettes
 import com.example.ui.theme.VibrantAppThemeColors
+import com.example.ui.theme.colorToHex6
 import com.example.ui.theme.getAppThemeColor
+import com.example.util.ClockColorPalettes
+import com.example.util.SleepSessionManager
+import com.example.util.WeatherRepository
+import com.example.util.rememberBluetoothHeadsetStatus
+import kotlinx.coroutines.delay
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private enum class ThemeAppearanceTarget {
+    THEME,
+    COVER
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,672 +106,519 @@ internal fun ThemesAndAppearanceContent(
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
     val context = LocalContext.current
-    val prefs = remember { AppPreferencesManager.prefs(context, AppPrefStore.MAIN) }
-
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    val initialThemeHex = remember(selectedThemeColorId) {
-        if (selectedThemeColorId.startsWith("custom_")) {
-            val raw = selectedThemeColorId.removePrefix("custom_")
-            if (raw.startsWith("#")) raw else "#$raw"
-        } else {
-            val color = getAppThemeColor(selectedThemeColorId).color
-            try {
-                String.format("#%06X", (0xFFFFFF and color.toArgb()))
-            } catch (e: Exception) {
-                "#00C16C"
-            }
-        }
+    var activeTarget by rememberSaveable { mutableStateOf(ThemeAppearanceTarget.THEME) }
+    var mixedPreviewIndex by remember { mutableIntStateOf(0) }
+
+    val themeColorValue = remember(selectedThemeColorId) {
+        getAppThemeColor(selectedThemeColorId).color
+    }
+    val coverCardColor = remember(selectedCardColorId, isMixedColors, mixedPreviewIndex) {
+        getCardBackgroundColor(
+            index = mixedPreviewIndex,
+            isMixedColors = isMixedColors,
+            cardColorId = selectedCardColorId
+        )
     }
 
-    val initialCoverHex = remember(selectedCardColorId) {
-        if (selectedCardColorId.startsWith("custom_")) {
-            val raw = selectedCardColorId.removePrefix("custom_")
-            if (raw.startsWith("#")) raw else "#$raw"
-        } else {
-            val color = getCardBackgroundColor(0, isMixedColors, selectedCardColorId)
-            try {
-                String.format("#%06X", (0xFFFFFF and color.toArgb()))
-            } catch (e: Exception) {
-                "#00C16C"
-            }
-        }
+    val activePickerColor = when (activeTarget) {
+        ThemeAppearanceTarget.THEME -> themeColorValue
+        ThemeAppearanceTarget.COVER -> getCardBackgroundColor(0, false, selectedCardColorId)
     }
 
-    var themeHexInput by remember(initialThemeHex) { mutableStateOf(initialThemeHex) }
-    var coverHexInput by remember(initialCoverHex) { mutableStateOf(initialCoverHex) }
+    fun resolveThemeId(color: Color): String {
+        val rgb = 0xFFFFFF and color.toArgb()
+        AppThemeColors.firstOrNull { (0xFFFFFF and it.color.toArgb()) == rgb }?.let { return it.id }
+        VibrantAppThemeColors.firstOrNull { (0xFFFFFF and it.color.toArgb()) == rgb }?.let { return it.id }
+        return "custom_${colorToHex6(color)}"
+    }
 
-    var isThemeFocused by remember { mutableStateOf(false) }
-    var isCoverFocused by remember { mutableStateOf(false) }
+    fun resolveCoverId(color: Color): String {
+        val rgb = 0xFFFFFF and color.toArgb()
+        AppThemeColors.firstOrNull { (0xFFFFFF and it.color.toArgb()) == rgb }?.let { return it.id }
+        return "custom_${colorToHex6(color)}"
+    }
 
-    BackHandler(enabled = isThemeFocused || isCoverFocused) {
+    val btStatus = rememberBluetoothHeadsetStatus()
+    LaunchedEffect(Unit) {
+        WeatherRepository.ensureLoaded(context)
+    }
+
+    BackHandler(enabled = false) {
         focusManager.clearFocus()
         keyboardController?.hide()
     }
 
-    fun parseHexColor(input: String): Color? {
-        val trimmed = input.trim()
-        val hex = if (trimmed.startsWith("#")) trimmed else "#$trimmed"
-        return try {
-            if (hex.length == 7 || hex.length == 9) {
-                Color(android.graphics.Color.parseColor(hex))
-            } else {
-                null
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // 1. Önizleme Başlık Satırı + Sıfırla
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Önizleme",
+                style = TextStyle(
+                    fontFamily = FontFamily.Default,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = OnSurfaceLight
+                ),
+                modifier = Modifier.testTag("themes_preview_heading")
+            )
+
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFFDC2626))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(color = PureWhite),
+                        onClick = {
+                            onThemeColorSelected("slate")
+                            onCardColorSelected("slate")
+                            onMixedColorsChange(false)
+                            mixedPreviewIndex = 0
+                        }
+                    )
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .testTag("themes_reset_defaults_btn"),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Varsayılanlara Sıfırla",
+                    tint = PureWhite,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "Sıfırla",
+                    style = TextStyle(
+                        fontFamily = FontFamily.Default,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp,
+                        color = PureWhite
+                    ),
+                    maxLines = 1
+                )
             }
-        } catch (e: Exception) {
-            null
         }
+
+        // 2. Full Kart Tarzında Canlı Önizleme
+        ThemesFullCardLivePreviewBox(
+            themeColor = themeColorValue,
+            cardColor = coverCardColor,
+            isMixed = isMixedColors,
+            mixedPreviewIndex = mixedPreviewIndex,
+            onCycleMixedPreview = { mixedPreviewIndex = (mixedPreviewIndex + 1) % MixedCardColors.size },
+            btStatus = btStatus
+        )
+
+        // 3. Kart Üstü Derinlik Anahtarı
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {
+                        ElementVisibilityManager.setCardDepthEffectVisible(
+                            context,
+                            !ElementVisibilityManager.showCardDepthEffect
+                        )
+                    }
+                )
+                .padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Kart Üstü Derinlik",
+                style = TextStyle(
+                    fontFamily = FontFamily.Default,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = OnSurfaceLight
+                ),
+                modifier = Modifier.weight(1f).padding(end = 12.dp)
+            )
+            AppSwitch(
+                checked = ElementVisibilityManager.showCardDepthEffect,
+                onCheckedChange = { checked ->
+                    ElementVisibilityManager.setCardDepthEffectVisible(context, checked)
+                },
+                activeColor = primaryColor,
+                modifier = Modifier.testTag("card_depth_effect_switch")
+            )
+        }
+
+        // 4. En Altta: 2 Düğme (Tema, Kapak) + 8 Paletlik Renk Modülü
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("themes_target_buttons_row"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ThemeModuleTargetButton(
+                    label = "Tema",
+                    selected = activeTarget == ThemeAppearanceTarget.THEME,
+                    primaryColor = primaryColor,
+                    onClick = { activeTarget = ThemeAppearanceTarget.THEME },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("themes_target_theme_btn")
+                )
+
+                ThemeModuleTargetButton(
+                    label = "Kapak",
+                    selected = activeTarget == ThemeAppearanceTarget.COVER,
+                    primaryColor = primaryColor,
+                    onClick = { activeTarget = ThemeAppearanceTarget.COVER },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("themes_target_cover_btn")
+                )
+            }
+
+            StudioColorPickerPanel(
+                selectedColor = activePickerColor,
+                onColorSelected = { pickedColor ->
+                    val opaqueColor = if (pickedColor.alpha < 0.99f) pickedColor.copy(alpha = 1f) else pickedColor
+                    when (activeTarget) {
+                        ThemeAppearanceTarget.THEME -> {
+                            onThemeColorSelected(resolveThemeId(opaqueColor))
+                        }
+                        ThemeAppearanceTarget.COVER -> {
+                            if (isMixedColors) onMixedColorsChange(false)
+                            onCardColorSelected(resolveCoverId(opaqueColor))
+                        }
+                    }
+                },
+                themeColor = primaryColor,
+                palettes = StudioPalettes.allPalettes,
+                showPaletteName = true,
+                showHexAndRgbInputs = true,
+                includeTransparentOptions = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeModuleTargetButton(
+    label: String,
+    selected: Boolean,
+    primaryColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bgColor = if (selected) primaryColor else PureWhite
+    val borderColor = if (selected) primaryColor else Color(0xFFE2E8F0)
+    val textColor = if (selected) {
+        if (primaryColor.luminance() > 0.55f) OnSurfaceLight else PureWhite
+    } else {
+        OnSurfaceLight
+    }
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(bgColor)
+            .border(1.dp, borderColor, RoundedCornerShape(6.dp))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = if (selected) Color.White else primaryColor),
+                onClick = onClick
+            )
+            .padding(vertical = 10.dp, horizontal = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = TextStyle(
+                fontFamily = FontFamily.Default,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = textColor
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun ThemesFullCardLivePreviewBox(
+    themeColor: Color,
+    cardColor: Color,
+    isMixed: Boolean,
+    mixedPreviewIndex: Int,
+    onCycleMixedPreview: () -> Unit,
+    btStatus: com.example.util.BluetoothHeadsetStatus
+) {
+    val animatedCardColor by animateColorAsState(
+        targetValue = cardColor,
+        animationSpec = tween(durationMillis = 220),
+        label = "theme_preview_card_bg"
+    )
+    val animatedThemeColor by animateColorAsState(
+        targetValue = themeColor,
+        animationSpec = tween(durationMillis = 220),
+        label = "theme_preview_accent"
+    )
+
+    val isLightCard = animatedCardColor.luminance() > 0.58f
+    val onCardText = if (isLightCard) Color(0xFF0F172A) else Color.White
+    val onThemePillText = if (animatedThemeColor.luminance() > 0.58f) Color(0xFF0F172A) else Color.White
+
+    val homeProfile = ElementVisibilityManager.homeProfile
+    val activeStyle = DeskClockStyle.fromId(homeProfile.deskClockStyle)
+    val showSeconds = homeProfile.showDeskClockSeconds
+    val sleepColorId = homeProfile.sleepBarColorId
+    val sleepBarColor = remember(sleepColorId, animatedThemeColor) {
+        SleepSessionManager.resolveBarColor(sleepColorId, animatedThemeColor)
+    }
+    val clockColor = remember(homeProfile.deskClockTextColorId, isLightCard) {
+        val custom = ClockColorPalettes.resolveColorOrNull(homeProfile.deskClockTextColorId)
+        when {
+            custom == null -> onCardText
+            isLightCard && custom == Color.White -> Color(0xFF111111)
+            !isLightCard && custom == Color.Black -> Color.White
+            else -> custom
+        }
+    }
+
+    var previewTime by remember(showSeconds) {
+        val pattern = if (showSeconds) "HH:mm:ss" else "HH:mm"
+        mutableStateOf(LocalTime.now().format(DateTimeFormatter.ofPattern(pattern, Locale.US)))
+    }
+    LaunchedEffect(showSeconds) {
+        val formatter = DateTimeFormatter.ofPattern(if (showSeconds) "HH:mm:ss" else "HH:mm", Locale.US)
+        while (true) {
+            val now = LocalTime.now()
+            previewTime = now.format(formatter)
+            val waitMs = if (showSeconds) {
+                (1000L - (now.nano / 1_000_000L)).coerceIn(100L, 1000L)
+            } else {
+                ((60 - now.second) * 1000L - (now.nano / 1_000_000L)).coerceIn(500L, 60_000L)
+            }
+            delay(waitMs)
+        }
+    }
+
+    val todayDate = remember { LocalDate.now() }
+    val previewCalendarMeta = remember(todayDate) {
+        val todayNum = DreamCalendarManager.todayCardNumber()
+        DreamCalendarManager.getCardMeta(todayNum, today = todayDate)
+    }
+    val previewCardNumber = previewCalendarMeta?.cardNumber ?: DreamCalendarManager.todayCardNumber().coerceAtLeast(1)
+    val monthAndDayLabel = remember(todayDate) {
+        val month = todayDate.format(DateTimeFormatter.ofPattern("MMMM", Locale("tr", "TR"))).uppercase(Locale("tr", "TR"))
+        val dayName = todayDate.format(DateTimeFormatter.ofPattern("EEEE", Locale("tr", "TR"))).uppercase(Locale("tr", "TR"))
+        "$month · $dayName"
+    }
+
+    val secondMixedPeekColor = remember(mixedPreviewIndex, isMixed) {
+        MixedCardColors[(mixedPreviewIndex + 1) % MixedCardColors.size]
     }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 8.dp)
+            .height(332.dp)
+            .testTag("themes_live_preview")
     ) {
-        val configuration = LocalConfiguration.current
-        val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        val portraitWidth = minOf(configuration.screenWidthDp, configuration.screenHeightDp).dp
-        val contentWidth = portraitWidth - 8.dp
-        val cubeHeight = if (isLandscape) {
-            (contentWidth - 42.dp) / 7f
-        } else {
-            42.dp
+        if (isMixed) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp)
+                    .height(332.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(secondMixedPeekColor)
+            )
         }
 
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
-        ) {
-            // --- VARSAYILAN UYGULAMA TEMASI PALETİ ---
-            Text(
-                text = "Varsayılan Uygulama Teması Paleti",
-                style = TextStyle(
-                    fontFamily = FontFamily.Default,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = OnSurfaceLight
-                ),
-                modifier = Modifier
-                    .padding(bottom = 2.dp)
-                    .testTag("subheading_varsayilan_uygulama_temasi_paleti")
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("theme_color_row"),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AppThemeColors.forEach { themeColor ->
-                    val isSelected = themeColor.id == selectedThemeColorId
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 3.dp)
-                            .height(cubeHeight)
-                            .border(
-                                width = 1.dp,
-                                color = if (isSelected) primaryColor else Color.Transparent,
-                                shape = RoundedCornerShape(5.dp)
-                            )
-                            .padding(3.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(themeColor.color)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(color = Color.White),
-                                onClick = { onThemeColorSelected(themeColor.id) }
-                            )
-                            .testTag("theme_color_box_${themeColor.id}"),
-                        contentAlignment = Alignment.Center
-                    ) {}
-                }
-            }
-
-            // --- CANLI RENK UYGULAMA TEMASI PALETİ ---
-            Text(
-                text = "Canlı Renk Uygulama Teması Paleti",
-                style = TextStyle(
-                    fontFamily = FontFamily.Default,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = OnSurfaceLight
-                ),
-                modifier = Modifier
-                    .padding(bottom = 2.dp)
-                    .testTag("subheading_canli_renk_uygulama_temasi_paleti")
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("vibrant_theme_color_row"),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                VibrantAppThemeColors.forEach { themeColor ->
-                    val isSelected = themeColor.id == selectedThemeColorId
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 3.dp)
-                            .height(cubeHeight)
-                            .border(
-                                width = 1.dp,
-                                color = if (isSelected) primaryColor else Color.Transparent,
-                                shape = RoundedCornerShape(5.dp)
-                            )
-                            .padding(3.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(themeColor.color)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(color = Color.White),
-                                onClick = { onThemeColorSelected(themeColor.id) }
-                            )
-                            .testTag("vibrant_theme_color_box_${themeColor.id}"),
-                        contentAlignment = Alignment.Center
-                    ) {}
-                }
-            }
-
-            // --- ÖZEL KAPAK RESİMLERİ ANAHTARI ---
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(
-                        text = "Özel Kapak Resimleri",
-                        style = TextStyle(
-                            fontFamily = FontFamily.Default,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = OnSurfaceLight
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (isMixed) 322.dp else 332.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(animatedCardColor)
+                .border(
+                    width = 1.dp,
+                    color = if (isLightCard) Color(0xFFE2E8F0) else Color.White.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(22.dp)
+                )
+                .then(
+                    if (isMixed) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(color = Color.White),
+                            onClick = onCycleMixedPreview
                         )
-                    )
-                }
-                AppSwitch(
-                    checked = ElementVisibilityManager.showCustomCoverImages,
-                    onCheckedChange = { checked ->
-                        ElementVisibilityManager.setCustomCoverImagesVisible(context, checked)
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
+            CardVisualDepthOverlay(hasCoverImage = false, cornerRadius = 22.dp)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                SleepStatusHeaderPanel(
+                    calendarMeta = previewCalendarMeta,
+                    filteredHomeCards = emptyList(),
+                    todayCardNumber = previewCardNumber,
+                    onSelectCardNumber = {},
+                    formattedClockText = previewTime,
+                    clockStyle = activeStyle,
+                    clockColor = clockColor,
+                    showTopClock = homeProfile.showCardClock && homeProfile.cardClockPosition != "sag_alt",
+                    clockAlignment = when (homeProfile.cardClockPosition) {
+                        "sol" -> Alignment.CenterStart
+                        "sag", "sag_alt" -> Alignment.CenterEnd
+                        else -> Alignment.Center
                     },
-                    activeColor = primaryColor
+                    clockScale = (homeProfile.cardClockScale * 0.88f).coerceIn(0.55f, 1.20f),
+                    topClockMaxHeight = (46f * homeProfile.cardClockScale).coerceIn(22f, 68f).dp,
+                    showSleepBar = homeProfile.showCardSleepBar,
+                    sleepBarColor = sleepBarColor,
+                    sleepBarCornerRadiusDp = homeProfile.sleepBarCornerRadiusDp,
+                    sleepBarHeightDp = homeProfile.sleepBarHeightDp.coerceAtMost(50f),
+                    sleepBarWidthFraction = homeProfile.sleepBarWidthFraction,
+                    sleepBarAlpha = homeProfile.sleepBarAlpha,
+                    showSleepBarLabel = homeProfile.showSleepBarLabel,
+                    showWeather = homeProfile.showCardWeather,
+                    weatherSnapshot = WeatherRepository.snapshot,
+                    showBluetooth = homeProfile.showCardBluetooth,
+                    bluetoothStatus = btStatus,
+                    compact = true,
+                    isLightSurface = isLightCard,
+                    modifier = Modifier.fillMaxWidth()
                 )
-            }
 
-            // --- CANLI KAPAK RENGİ PALETİ ---
-            Text(
-                text = "Canlı Kapak Rengi Paleti",
-                style = TextStyle(
-                    fontFamily = FontFamily.Default,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = OnSurfaceLight
-                ),
-                modifier = Modifier
-                    .padding(bottom = 2.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {
-                            if (isMixedColors) {
-                                onMixedColorsChange(false)
-                            }
-                            onCardColorSelected("palette_1")
-                        }
-                    )
-                    .testTag("subheading_canli_kapak_renk_paleti"),
-            )
-
-            val isPalette1WholeSelected = !isMixedColors && selectedCardColorId == "palette_1"
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(
-                        width = 1.dp,
-                        color = if (isPalette1WholeSelected) primaryColor else Color.Transparent,
-                        shape = RoundedCornerShape(8.dp)
-                    )
-                    .padding(2.dp)
-            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("cover_palette_1_row"),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Bottom
                 ) {
-                    CoverPalette1Colors.forEachIndexed { idx, colorItem ->
-                        val isCubeSelected = !isMixedColors && !isPalette1WholeSelected && selectedCardColorId == "p1_$idx"
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 3.dp)
-                                .height(cubeHeight)
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isCubeSelected) primaryColor else Color.Transparent,
-                                    shape = RoundedCornerShape(5.dp)
+                    Column(
+                        modifier = Modifier.weight(1f).padding(end = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (ElementVisibilityManager.showCardCounter) {
+                            Text(
+                                text = todayDate.dayOfMonth.toString(),
+                                style = TextStyle(
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 48.sp,
+                                    lineHeight = 48.sp,
+                                    letterSpacing = (-1).sp,
+                                    color = sleepBarColor
                                 )
-                                .padding(3.dp)
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(colorItem)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(color = Color.White),
-                                    onClick = {
-                                        if (isMixedColors) {
-                                            onMixedColorsChange(false)
-                                        }
-                                        onCardColorSelected("p1_$idx")
-                                    }
-                                )
-                                .testTag("palette_1_cube_$idx"),
-                            contentAlignment = Alignment.Center
-                        ) {}
-                    }
-                }
-            }
-
-            // --- SİSTEM KAPAK RENKLERİ PALETİ ---
-            Text(
-                text = "Sistem Kapak Renkleri Paleti",
-                style = TextStyle(
-                    fontFamily = FontFamily.Default,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = OnSurfaceLight
-                ),
-                modifier = Modifier
-                    .padding(bottom = 2.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {
-                            if (isMixedColors) {
-                                onMixedColorsChange(false)
-                            }
-                            onCardColorSelected("palette_system")
+                            )
                         }
-                    )
-                    .testTag("subheading_sistem_kapak_renkleri_paleti")
-            )
-
-            val isPaletteSystemWholeSelected = !isMixedColors && selectedCardColorId == "palette_system"
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(
-                        width = 1.dp,
-                        color = if (isPaletteSystemWholeSelected) primaryColor else Color.Transparent,
-                        shape = RoundedCornerShape(8.dp)
-                    )
-                    .padding(2.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("card_color_row"),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AppThemeColors.forEach { cardThemeColor ->
-                        val isSelected = !isMixedColors && !isPaletteSystemWholeSelected && cardThemeColor.id == selectedCardColorId
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 3.dp)
-                                .height(cubeHeight)
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isSelected) primaryColor else Color.Transparent,
-                                    shape = RoundedCornerShape(5.dp)
-                                )
-                                .padding(3.dp)
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(cardThemeColor.color)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(color = Color.White),
-                                    onClick = {
-                                        if (isMixedColors) {
-                                            onMixedColorsChange(false)
-                                        }
-                                        onCardColorSelected(cardThemeColor.id)
-                                    }
-                                )
-                                .testTag("card_color_box_${cardThemeColor.id}"),
-                            contentAlignment = Alignment.Center
-                        ) {}
+                        Text(
+                            text = monthAndDayLabel,
+                            style = TextStyle(
+                                fontFamily = LocalTurkishFontFamily.current,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 13.sp,
+                                letterSpacing = 0.5.sp,
+                                color = onCardText
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (isMixed) "Mix aktif · Kart değiştirmek için dokun" else "Tam ekran kart görünümü",
+                            style = TextStyle(
+                                fontFamily = LocalTurkishFontFamily.current,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 12.sp,
+                                color = onCardText.copy(alpha = 0.80f)
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                }
-            }
 
-            // --- KOYU KAPAK RENK PALETİ ---
-            Text(
-                text = "Koyu Kapak Renk Paleti",
-                style = TextStyle(
-                    fontFamily = FontFamily.Default,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = OnSurfaceLight
-                ),
-                modifier = Modifier
-                    .padding(bottom = 2.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {
-                            if (isMixedColors) {
-                                onMixedColorsChange(false)
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (isMixed) {
+                            Surface(
+                                onClick = onCycleMixedPreview,
+                                shape = RoundedCornerShape(10.dp),
+                                color = onCardText.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, onCardText.copy(alpha = 0.24f))
+                            ) {
+                                Text(
+                                    text = "Mix · ${mixedPreviewIndex + 1}",
+                                    style = TextStyle(
+                                        fontFamily = FontFamily.Default,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        color = onCardText
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
                             }
-                            onCardColorSelected("palette_2")
                         }
-                    )
-                    .testTag("subheading_koyu_kapak_renk_paleti"),
-            )
 
-            val isPalette2WholeSelected = !isMixedColors && selectedCardColorId == "palette_2"
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(
-                        width = 1.dp,
-                        color = if (isPalette2WholeSelected) primaryColor else Color.Transparent,
-                        shape = RoundedCornerShape(8.dp)
-                    )
-                    .padding(2.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("cover_palette_2_row"),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CoverPalette2Colors.forEachIndexed { idx, colorItem ->
-                        val isCubeSelected = !isMixedColors && !isPalette2WholeSelected && selectedCardColorId == "p2_$idx"
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 3.dp)
-                                .height(cubeHeight)
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isCubeSelected) primaryColor else Color.Transparent,
-                                    shape = RoundedCornerShape(5.dp)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = animatedThemeColor
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Palette,
+                                    contentDescription = null,
+                                    tint = onThemePillText,
+                                    modifier = Modifier.size(13.dp)
                                 )
-                                .padding(3.dp)
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(colorItem)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(color = Color.White),
-                                    onClick = {
-                                        if (isMixedColors) {
-                                            onMixedColorsChange(false)
-                                        }
-                                        onCardColorSelected("p2_$idx")
-                                    }
+                                Text(
+                                    text = "Tema Rengi",
+                                    style = TextStyle(
+                                        fontFamily = FontFamily.Default,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.5.sp,
+                                        color = onThemePillText
+                                    )
                                 )
-                                .testTag("palette_2_cube_$idx"),
-                            contentAlignment = Alignment.Center
-                        ) {}
-                    }
-                }
-            }
-
-            // --- METAL KAPAK RENK PALETİ ---
-            Text(
-                text = "Metal Kapak Renk Paleti",
-                style = TextStyle(
-                    fontFamily = FontFamily.Default,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = OnSurfaceLight
-                ),
-                modifier = Modifier
-                    .padding(bottom = 2.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {
-                            if (isMixedColors) {
-                                onMixedColorsChange(false)
                             }
-                            onCardColorSelected("palette_metal")
                         }
-                    )
-                    .testTag("subheading_kapak_renk_paleti_metal"),
-            )
-
-            val isPaletteMetalWholeSelected = !isMixedColors && (selectedCardColorId == "palette_metal" || selectedCardColorId == "palette_3")
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(
-                        width = 1.dp,
-                        color = if (isPaletteMetalWholeSelected) primaryColor else Color.Transparent,
-                        shape = RoundedCornerShape(8.dp)
-                    )
-                    .padding(2.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("cover_palette_metal_row"),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CoverPaletteMetalColors.forEachIndexed { idx, colorItem ->
-                        val isCubeSelected = !isMixedColors && !isPaletteMetalWholeSelected && (selectedCardColorId == "pmetal_$idx" || selectedCardColorId == "p3_$idx")
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 3.dp)
-                                .height(cubeHeight)
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isCubeSelected) primaryColor else Color.Transparent,
-                                    shape = RoundedCornerShape(5.dp)
-                                )
-                                .padding(3.dp)
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(colorItem)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(color = Color.White),
-                                    onClick = {
-                                        if (isMixedColors) {
-                                            onMixedColorsChange(false)
-                                        }
-                                        onCardColorSelected("pmetal_$idx")
-                                    }
-                                )
-                                .testTag("palette_metal_cube_$idx"),
-                            contentAlignment = Alignment.Center
-                        ) {}
                     }
-                }
-            }
-
-            // --- KARIŞIK RENK GÖRÜNÜMÜ ---
-            Text(
-                text = "Karışık Renk Görünümü",
-                style = TextStyle(
-                    fontFamily = FontFamily.Default,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = OnSurfaceLight
-                ),
-                modifier = Modifier
-                    .padding(bottom = 2.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { onMixedColorsChange(!isMixedColors) }
-                    )
-                    .testTag("subheading_karisik_renk")
-            )
-
-            val mixedGradient = Brush.horizontalGradient(
-                colors = listOf(
-                    Color(0xFF0F172A),
-                    Color(0xFF1E88E5)
-                )
-            )
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 3.dp)
-                    .height(cubeHeight)
-                    .border(
-                        width = 1.dp,
-                        color = if (isMixedColors) primaryColor else Color.Transparent,
-                        shape = RoundedCornerShape(5.dp)
-                    )
-                    .padding(3.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(mixedGradient)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = ripple(color = Color.White),
-                        onClick = { onMixedColorsChange(!isMixedColors) }
-                    )
-                    .testTag("mixed_color_card_toggle"),
-                contentAlignment = Alignment.Center
-            ) {}
-
-            // --- ARAPÇA METİN AYIRICI RENK PALETLERİ ---
-            Text(
-                text = "Asil Koyu Ayırıcı Renk Paleti",
-                style = TextStyle(
-                    fontFamily = FontFamily.Default,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = OnSurfaceLight
-                ),
-                modifier = Modifier
-                    .padding(bottom = 2.dp)
-                    .testTag("subheading_arabic_separator_dark_palette")
-            )
-
-            val separatorDarkColorsList = listOf(
-                ArabicSeparatorManager.COLOR_DARK_1 to Color(0xFF334155),
-                ArabicSeparatorManager.COLOR_DARK_2 to Color(0xFF0A192F),
-                ArabicSeparatorManager.COLOR_DARK_3 to Color(0xFF232B32),
-                ArabicSeparatorManager.COLOR_DARK_4 to CoverPalette2Colors[1],
-                ArabicSeparatorManager.COLOR_DARK_5 to CoverPalette2Colors[2],
-                ArabicSeparatorManager.COLOR_DARK_6 to Color(0xFF0D2342),
-                ArabicSeparatorManager.COLOR_DARK_7 to Color(0xFF0A4225)
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("arabic_separator_dark_color_row"),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                separatorDarkColorsList.forEach { (colorId, color) ->
-                    val isSelected = ArabicSeparatorManager.separatorColorId == colorId
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 3.dp)
-                            .height(cubeHeight)
-                            .border(
-                                width = 1.dp,
-                                color = if (isSelected) primaryColor else Color.Transparent,
-                                shape = RoundedCornerShape(5.dp)
-                            )
-                            .padding(3.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(color)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(color = Color.White),
-                                onClick = {
-                                    ArabicSeparatorManager.setColorId(context, colorId)
-                                }
-                            )
-                            .testTag("arabic_separator_dark_color_box_$colorId"),
-                        contentAlignment = Alignment.Center
-                    ) {}
-                }
-            }
-
-            Text(
-                text = "Canlı Ayırıcı Renk Paleti",
-                style = TextStyle(
-                    fontFamily = FontFamily.Default,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = OnSurfaceLight
-                ),
-                modifier = Modifier
-                    .padding(bottom = 2.dp)
-                    .testTag("subheading_arabic_separator_vibrant_palette")
-            )
-
-            val separatorColorsList = listOf(
-                ArabicSeparatorManager.COLOR_GOLD to Color(0xFFD97706),
-                ArabicSeparatorManager.COLOR_RUBY to Color(0xFFDC2626),
-                ArabicSeparatorManager.COLOR_HANDLE_4 to CoverPalette1Colors[2],
-                ArabicSeparatorManager.COLOR_HANDLE_5 to CoverPalette1Colors[5],
-                ArabicSeparatorManager.COLOR_ORANGE to Color(0xFFFF6D00),
-                ArabicSeparatorManager.COLOR_CORAL to Color(0xFFFF4E36),
-                ArabicSeparatorManager.COLOR_GREEN_3 to Color(0xFF00C16C)
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("arabic_separator_color_row"),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                separatorColorsList.forEach { (colorId, color) ->
-                    val isSelected = ArabicSeparatorManager.separatorColorId == colorId
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 3.dp)
-                            .height(cubeHeight)
-                            .border(
-                                width = 1.dp,
-                                color = if (isSelected) primaryColor else Color.Transparent,
-                                shape = RoundedCornerShape(5.dp)
-                            )
-                            .padding(3.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(color)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(color = Color.White),
-                                onClick = {
-                                    ArabicSeparatorManager.setColorId(context, colorId)
-                                }
-                            )
-                            .testTag("arabic_separator_color_box_$colorId"),
-                        contentAlignment = Alignment.Center
-                    ) {}
                 }
             }
         }
     }
 }
+
 
 @Composable
 internal fun CardModeSelectorRow(

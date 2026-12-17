@@ -621,45 +621,6 @@ internal fun PageCardAppearanceContent(
                     tagPrefix = "custom_card"
                 )
             }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {
-                            ElementVisibilityManager.setCardDepthEffectVisible(
-                                context,
-                                !ElementVisibilityManager.showCardDepthEffect
-                            )
-                        }
-                    )
-                    .padding(vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Kart Derinlik Görünümü",
-                    style = TextStyle(
-                        fontFamily = FontFamily.Default,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        color = OnSurfaceLight
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 12.dp)
-                )
-                AppSwitch(
-                    checked = ElementVisibilityManager.showCardDepthEffect,
-                    onCheckedChange = { checked ->
-                        ElementVisibilityManager.setCardDepthEffectVisible(context, checked)
-                    },
-                    activeColor = primaryColor,
-                    modifier = Modifier.testTag("card_depth_effect_switch")
-                )
-            }
         }
     }
 }

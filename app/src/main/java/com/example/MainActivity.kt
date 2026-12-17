@@ -49,7 +49,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Today
@@ -74,15 +73,15 @@ import com.example.ui.screens.ZikirDataStore
 import com.example.ui.screens.UnifiedSearchResult
 import com.example.ui.screens.UnifiedSearchResultsScreen
 import com.example.util.SearchEngine
-import com.example.ui.amoled.ZikirAmoledActivity
 import com.example.ui.components.ActiveReaderToolsController
-import com.example.ui.components.ZikirCounterPreferences
 import com.example.ui.quickaccess.DelailulQuickAccessCatalog
 import com.example.ui.quickaccess.FloatingQuickAccessBar
 import com.example.ui.quickaccess.FloatingSideMenu
+import com.example.ui.quickaccess.PinnedSideMenuEntry
 import com.example.ui.quickaccess.QUICK_ACTION_READER_TOOLS_SET_ID
 import com.example.ui.quickaccess.QuickAccessPreferencesManager
 import com.example.ui.quickaccess.QuickActionPickerOverlay
+import com.example.ui.quickaccess.SideMenuPinPickerOverlay
 import com.example.ui.quickaccess.rememberInvariantNavigationBarBottomDp
 import com.example.ui.quickaccess.rememberInvariantStatusBarTopDp
 import com.example.ui.screens.ElementVisibilityManager
@@ -182,7 +181,6 @@ class MainActivity : ComponentActivity() {
         com.example.ui.screens.CategoryDataStore.init(this)
         com.example.ui.screens.ElementVisibilityManager.load(this)
         com.example.ui.components.ArabicSeparatorManager.load(this)
-        com.example.ui.components.ZikirCounterPreferences.load(this)
         com.example.ui.screens.ReadingFilterManager.init(this)
         com.example.ui.screens.DailyVirdHatimManager.load(this)
         com.example.widget.ClockWidgetPreferencesManager.load(this)
@@ -614,6 +612,7 @@ fun MainApp(
 
     var isSideMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var isActionPickerOpen by rememberSaveable { mutableStateOf(false) }
+    var isSideMenuPinPickerOpen by rememberSaveable { mutableStateOf(false) }
     var pickerSlotIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     var readerTransitionLanding by rememberSaveable { mutableIntStateOf(0) } // 0=saved, 1=first page, 2=last page
     var readerOpenModeOverrideKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -881,35 +880,101 @@ fun MainApp(
         }
         else -> null
     }
-    val sideMenuItems = remember(
-        activeCardNumber,
-        activeHomeCalendarMode,
-        ZikirDataStore.zikirDataMap.size
-    ) {
-        DelailulQuickAccessCatalog.buildSideMenuItems(
-            activeCardNumber = activeCardNumber,
-            activeCalendarMode = activeHomeCalendarMode
-        )
-    }
-    val allSideMenuToggleItems = remember(sideMenuItems) {
-        DelailulQuickAccessCatalog.buildSideMenuTopActionItems() + sideMenuItems
-    }
     val isReaderToolsOpenState = ActiveReaderToolsController.isReaderOpen
     val isReaderToolsActiveState = isReaderToolsOpenState &&
         (ActiveReaderToolsController.isToolsFlyoutOpen || ActiveReaderToolsController.activeAdjustmentTool != null)
     val isKeepScreenOnState = ElementVisibilityManager.keepScreenOnDuringReading
-    val isMiniCounterState = ElementVisibilityManager.showMiniCounter
+    val isEyeFilterActiveState = ReadingFilterManager.isFilterActiveState.value
+    val is169ViewModeState = homeCardViewMode == "16_9"
+
+    val activeSideMenuSectionId = when {
+        selectedSettingCategory != null && currentDestination == AppDestination.SETTINGS ->
+            "set_${selectedSettingCategory!!.id}"
+        selectedCategoryItem != null && currentDestination == AppDestination.RECORDS ->
+            "pin_cat_${selectedCategoryItem!!.id}"
+        selectedCustomZikir != null ->
+            "pin_note_${selectedCustomZikir!!.id}"
+        selectedSearchCustomZikir != null ->
+            "pin_note_${selectedSearchCustomZikir!!.third.id}"
+        selectedCardForReader != -1 ->
+            "pin_day_$selectedCardForReader"
+        currentDestination == AppDestination.HOME ->
+            DelailulQuickAccessCatalog.SIDE_TOP_HOME_ID
+        currentDestination == AppDestination.RECORDS ->
+            DelailulQuickAccessCatalog.SIDE_TOP_RECORDS_ID
+        currentDestination == AppDestination.STATS -> "sec_stats"
+        currentDestination == AppDestination.HATIM -> "sec_hatim"
+        currentDestination == AppDestination.SETTINGS -> "sec_settings"
+        else -> null
+    }
+
+    val lastReadRev = com.example.ui.components.readerProgressRevision
+    val lastReadSession = remember(lastReadRev) {
+        com.example.ui.components.loadLastReadSession(context)
+    }
+    val sideMenuResumeTitle = remember(lastReadSession) {
+        if (lastReadSession != null) {
+            val pageTag = if (lastReadSession.totalPages > 1) "s.${lastReadSession.currentPage + 1}" else ""
+            if (pageTag.isNotEmpty()) {
+                "Devam: ${lastReadSession.title} ($pageTag)"
+            } else {
+                "Devam: ${lastReadSession.title}"
+            }
+        } else {
+            "Kaldığın Yerden Devam Et"
+        }
+    }
+
+    val quickAccessPrefs = remember(context) { QuickAccessPreferencesManager() }
+    val pinnedSideMenuEntries = quickAccessPrefs.pinnedSideMenuItems
+    val pinnedSideMenuSectionItems = remember(pinnedSideMenuEntries, activeSideMenuSectionId) {
+        pinnedSideMenuEntries.map { it.toSideMenuItem(activeSectionId = activeSideMenuSectionId) }
+    }
+
+    val sideMenuTopActions = remember(activeSideMenuSectionId, sideMenuResumeTitle) {
+        DelailulQuickAccessCatalog.buildSideMenuTopActionItems(
+            activeSectionId = activeSideMenuSectionId,
+            resumeTitle = sideMenuResumeTitle
+        )
+    }
+    val catalogSideMenuItems = remember(
+        activeCardNumber,
+        activeHomeCalendarMode,
+        activeSideMenuSectionId,
+        isEyeFilterActiveState,
+        is169ViewModeState,
+        isKeepScreenOnState,
+        ZikirDataStore.zikirDataMap.size
+    ) {
+        DelailulQuickAccessCatalog.buildSideMenuItems(
+            activeCardNumber = activeCardNumber,
+            activeCalendarMode = activeHomeCalendarMode,
+            activeSectionId = activeSideMenuSectionId,
+            isEyeFilterActive = isEyeFilterActiveState,
+            is169ViewMode = is169ViewModeState,
+            isKeepScreenOn = isKeepScreenOnState
+        )
+    }
+    val sideMenuItems = remember(pinnedSideMenuSectionItems, catalogSideMenuItems) {
+        pinnedSideMenuSectionItems + catalogSideMenuItems
+    }
+    val allSideMenuToggleItems = remember(sideMenuTopActions, sideMenuItems) {
+        sideMenuTopActions + sideMenuItems
+    }
+    val catalogSideMenuIds = remember(sideMenuTopActions, catalogSideMenuItems) {
+        (sideMenuTopActions + catalogSideMenuItems).map { it.id }
+    }
+
     val quickActions = remember(
         currentDestination,
         isSubPageOpen,
         debouncedSearchQuery,
         isSideMenuExpanded,
-        ReadingFilterManager.isFilterActiveState.value,
-        homeCardViewMode,
+        isEyeFilterActiveState,
+        is169ViewModeState,
         isReaderToolsOpenState,
         isReaderToolsActiveState,
         isKeepScreenOnState,
-        isMiniCounterState,
         activeCardNumber,
         selectedSettingCategory?.id
     ) {
@@ -920,34 +985,34 @@ fun MainApp(
             isSearchActive = debouncedSearchQuery.isNotBlank(),
             isSettingsActive = currentDestination == AppDestination.SETTINGS && selectedSettingCategory == null,
             isSideMenuExpanded = isSideMenuExpanded,
-            isEyeFilterActive = ReadingFilterManager.isFilterActiveState.value,
-            is169ViewMode = homeCardViewMode == "16_9",
+            isEyeFilterActive = isEyeFilterActiveState,
+            is169ViewMode = is169ViewModeState,
             isReaderOpen = isReaderToolsOpenState,
             isReaderToolsActive = isReaderToolsActiveState,
             isKeepScreenOn = isKeepScreenOnState,
-            isMiniCounterActive = isMiniCounterState,
             activeCardNumber = activeCardNumber,
             activeSettingCategoryId = selectedSettingCategory?.id
         )
     }
 
-    val quickAccessPrefs = remember(context) {
-        QuickAccessPreferencesManager().apply {
-            load(
-                context = context,
-                allSideMenuIds = allSideMenuToggleItems.map { it.id },
-                allQuickActionIds = quickActions.map { it.id },
-                defaultQuickSlots = DelailulQuickAccessCatalog.defaultQuickSlotIds
-            )
-        }
-    }
-
-    LaunchedEffect(allSideMenuToggleItems.size, quickActions.size) {
+    remember(quickAccessPrefs, catalogSideMenuIds, quickActions) {
         quickAccessPrefs.load(
             context = context,
-            allSideMenuIds = allSideMenuToggleItems.map { it.id },
+            allSideMenuIds = catalogSideMenuIds,
             allQuickActionIds = quickActions.map { it.id },
-            defaultQuickSlots = DelailulQuickAccessCatalog.defaultQuickSlotIds
+            defaultQuickSlots = DelailulQuickAccessCatalog.defaultQuickSlotIds,
+            defaultHiddenSideMenu = DelailulQuickAccessCatalog.defaultHiddenSideMenuIds
+        )
+        true
+    }
+
+    LaunchedEffect(catalogSideMenuIds, quickActions.size) {
+        quickAccessPrefs.load(
+            context = context,
+            allSideMenuIds = catalogSideMenuIds,
+            allQuickActionIds = quickActions.map { it.id },
+            defaultQuickSlots = DelailulQuickAccessCatalog.defaultQuickSlotIds,
+            defaultHiddenSideMenu = DelailulQuickAccessCatalog.defaultHiddenSideMenuIds
         )
     }
 
@@ -1737,6 +1802,9 @@ fun MainApp(
                                     pickerSlotIndex = slotIdx
                                     isActionPickerOpen = true
                                 },
+                                onOpenSideMenuPinPicker = {
+                                    isSideMenuPinPickerOpen = true
+                                },
                                 onBack = {
                                     selectedSettingCategory = null
                                 },
@@ -1959,8 +2027,8 @@ fun MainApp(
             )
         }
 
-        // Yüzen Sağ Yan Menü (15 bölüm düğmesi) ve Yüzen Hızlı Erişim Çubuğu
-        if (!isActionPickerOpen && isAddingCategoryForType == null && !isAddingZikir && !isLandscapeDeskClock) {
+        // Yüzen Yan Menü ve Yüzen Hızlı Erişim Çubuğu
+        if (!isActionPickerOpen && !isSideMenuPinPickerOpen && isAddingCategoryForType == null && !isAddingZikir && !isLandscapeDeskClock) {
             val statusTopPadding = rememberInvariantStatusBarTopDp()
             val activeBottomBarDp = bottomNavOverlayHeight
             val sideMenuSymmetricPadding = maxOf(
@@ -1991,11 +2059,6 @@ fun MainApp(
                         try { home169ListState.scrollToItem(targetIdx) } catch (_: Exception) {}
                     }
                 }
-            }
-
-            val lastReadRev = com.example.ui.components.readerProgressRevision
-            val lastReadSession = remember(lastReadRev) {
-                com.example.ui.components.loadLastReadSession(context)
             }
 
             val resumeLastRead: () -> Unit = {
@@ -2047,51 +2110,229 @@ fun MainApp(
                 }
             }
 
-            val launchAmoledZikirmatik: () -> Unit = {
-                ZikirCounterPreferences.load(context)
-                val counterConfig = ZikirCounterPreferences.config
-                val primaryHex = ZikirCounterPreferences.toHex(currentThemeColor)
-                val (amoledTextHex, amoledAccentHex) = ZikirCounterPreferences.resolveAmoledColors(
-                    counterConfig,
-                    primaryHex
-                )
-                context.startActivity(
-                    ZikirAmoledActivity.createIntent(
-                        context = context,
-                        counterKey = "default",
-                        styleId = counterConfig.counterStyleId,
-                        textColorHex = amoledTextHex,
-                        accentColorHex = amoledAccentHex
-                    )
-                )
-            }
-
-            val sideMenuTopActions = remember(lastReadSession, activeCardNumber) {
-                buildList {
-                    if (lastReadSession != null) {
-                        val pageTag = if (lastReadSession.totalPages > 1) "s.${lastReadSession.currentPage + 1}" else ""
-                        val label = if (pageTag.isNotEmpty()) {
-                            "Devam: ${lastReadSession.title} ($pageTag)"
-                        } else {
-                            "Devam: ${lastReadSession.title}"
+            val handleSideMenuAction: (com.example.ui.quickaccess.SideMenuItem) -> Unit = { item ->
+                keyboardController?.hide()
+                focusManager.clearFocus()
+                val selectedMode = DelailulQuickAccessCatalog.parseCalendarModeFromSideMenuId(item.id)
+                when {
+                    item.id == DelailulQuickAccessCatalog.SIDE_TOP_RESUME_ID -> {
+                        resumeLastRead()
+                    }
+                    item.id == DelailulQuickAccessCatalog.SIDE_TOP_TODAY_ID -> {
+                        searchQuery = ""
+                        isCanvasSearchBarOpen = false
+                        switchCalendarMode(activeHomeCalendarMode, null)
+                    }
+                    item.id == DelailulQuickAccessCatalog.SIDE_TOP_HOME_ID -> {
+                        searchQuery = ""
+                        isCanvasSearchBarOpen = false
+                        selectedCardForReader = -1
+                        selectedCustomZikir = null
+                        selectedSearchCustomZikir = null
+                        selectedSettingCategory = null
+                        isAddingCategoryForType = null
+                        isAddingZikir = false
+                        selectedCategoryItem = null
+                        CategoryNavigationStore.clearAllSelectedSubCategories()
+                        currentDestination = AppDestination.HOME
+                        isOtherScreenScrolling = false
+                    }
+                    item.id == DelailulQuickAccessCatalog.SIDE_TOP_RECORDS_ID -> {
+                        searchQuery = ""
+                        isCanvasSearchBarOpen = false
+                        selectedCardForReader = -1
+                        selectedCustomZikir = null
+                        selectedSearchCustomZikir = null
+                        selectedSettingCategory = null
+                        isAddingCategoryForType = null
+                        isAddingZikir = false
+                        selectedCategoryItem = null
+                        CategoryNavigationStore.clearAllSelectedSubCategories()
+                        currentDestination = AppDestination.RECORDS
+                        isOtherScreenScrolling = false
+                    }
+                    item.id == DelailulQuickAccessCatalog.SIDE_TOP_NEW_CATEGORY_ID -> {
+                        searchQuery = ""
+                        isCanvasSearchBarOpen = false
+                        selectedCardForReader = -1
+                        selectedCustomZikir = null
+                        selectedSearchCustomZikir = null
+                        selectedSettingCategory = null
+                        selectedCategoryItem = null
+                        isAddingZikir = false
+                        CategoryNavigationStore.clearAllSelectedSubCategories()
+                        currentDestination = AppDestination.RECORDS
+                        isAddingCategoryForType = "records"
+                        isOtherScreenScrolling = false
+                    }
+                    selectedMode != null -> {
+                        searchQuery = ""
+                        isCanvasSearchBarOpen = false
+                        switchCalendarMode(selectedMode, null)
+                    }
+                    item.id == "sec_stats" -> {
+                        searchQuery = ""
+                        isCanvasSearchBarOpen = false
+                        selectedCardForReader = -1
+                        selectedCustomZikir = null
+                        selectedSearchCustomZikir = null
+                        selectedSettingCategory = null
+                        isAddingCategoryForType = null
+                        isAddingZikir = false
+                        selectedCategoryItem = null
+                        currentDestination = AppDestination.STATS
+                        isOtherScreenScrolling = false
+                    }
+                    item.id == "sec_hatim" -> {
+                        searchQuery = ""
+                        isCanvasSearchBarOpen = false
+                        selectedCardForReader = -1
+                        selectedCustomZikir = null
+                        selectedSearchCustomZikir = null
+                        selectedSettingCategory = null
+                        isAddingCategoryForType = null
+                        isAddingZikir = false
+                        selectedCategoryItem = null
+                        currentDestination = AppDestination.HATIM
+                        isOtherScreenScrolling = false
+                    }
+                    item.id == "sec_settings" -> {
+                        searchQuery = ""
+                        isCanvasSearchBarOpen = false
+                        selectedCardForReader = -1
+                        selectedCustomZikir = null
+                        selectedSearchCustomZikir = null
+                        selectedSettingCategory = null
+                        isAddingCategoryForType = null
+                        isAddingZikir = false
+                        currentDestination = AppDestination.SETTINGS
+                        isOtherScreenScrolling = false
+                    }
+                    item.id == "tool_search" -> {
+                        if (currentDestination == AppDestination.SETTINGS) {
+                            currentDestination = AppDestination.HOME
                         }
-                        add(
-                            com.example.ui.quickaccess.SideMenuItem(
-                                id = DelailulQuickAccessCatalog.SIDE_TOP_RESUME_ID,
-                                title = label,
-                                icon = Icons.Default.PlayArrow,
-                                isSelected = false
-                            )
+                        if (isHomeCanvasMode && currentDestination == AppDestination.HOME) {
+                            isCanvasSearchBarOpen = true
+                        }
+                        selectedSettingCategory = null
+                        isAddingCategoryForType = null
+                        isAddingZikir = false
+                        selectedCustomZikir = null
+                        selectedSearchCustomZikir = null
+                        selectedCardForReader = -1
+                        isOtherScreenScrolling = false
+                        shouldFocusSearch = true
+                    }
+                    item.id == "tool_eye_filter" -> {
+                        ReadingFilterManager.setFilterActive(
+                            context,
+                            !ReadingFilterManager.isFilterActiveState.value
                         )
                     }
-                    add(
-                        com.example.ui.quickaccess.SideMenuItem(
-                            id = DelailulQuickAccessCatalog.SIDE_TOP_AMOLED_ID,
-                            title = "AMOLED Sayaç",
-                            icon = Icons.Default.Fullscreen,
-                            isSelected = false
-                        )
-                    )
+                    item.id == "tool_view_mode" -> {
+                        val nextMode = when (homeCardViewMode) {
+                            "full" -> "16_9"
+                            "16_9" -> "canvas"
+                            else -> "full"
+                        }
+                        onHomeCardViewModeChange(nextMode)
+                    }
+                    item.id == "tool_keep_screen_on" -> {
+                        val next = !ElementVisibilityManager.keepScreenOnDuringReading
+                        ElementVisibilityManager.updateKeepScreenOnDuringReading(context, next)
+                        android.widget.Toast.makeText(
+                            context,
+                            if (next) "Okuma sırasında ekran açık tutulacak" else "Ekran açık tutma kapatıldı",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    item.id.startsWith("set_") -> {
+                        val settingId = item.id.removePrefix("set_")
+                        val targetCategory = defaultSettingCategories.firstOrNull { it.id == settingId }
+                        if (targetCategory != null) {
+                            searchQuery = ""
+                            isCanvasSearchBarOpen = false
+                            selectedCardForReader = -1
+                            selectedCustomZikir = null
+                            selectedSearchCustomZikir = null
+                            isAddingCategoryForType = null
+                            isAddingZikir = false
+                            currentDestination = AppDestination.SETTINGS
+                            selectedSettingCategory = targetCategory
+                            isOtherScreenScrolling = false
+                        }
+                    }
+                    item.id.startsWith("pin_") -> {
+                        val entry = quickAccessPrefs.pinnedSideMenuItems.find { it.id == item.id }
+                        if (entry != null) {
+                            when (entry.kind) {
+                                "category" -> {
+                                    val targetCat = CategoryDataStore.findCategoryById("records", entry.targetId)
+                                    if (targetCat != null) {
+                                        searchQuery = ""
+                                        isCanvasSearchBarOpen = false
+                                        selectedCardForReader = -1
+                                        selectedCustomZikir = null
+                                        selectedSearchCustomZikir = null
+                                        selectedSettingCategory = null
+                                        isAddingCategoryForType = null
+                                        isAddingZikir = false
+                                        CategoryNavigationStore.clearSelectedSubCategory(targetCat.id)
+                                        currentDestination = AppDestination.RECORDS
+                                        selectedCategoryItem = targetCat
+                                        isOtherScreenScrolling = false
+                                    } else {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "Sabitlenen kategori bulunamadı.",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                                "note" -> {
+                                    val target = findCustomZikirById(entry.targetId)
+                                    if (target != null) {
+                                        readerTransitionLanding = 0
+                                        readerOpenModeOverrideKey = null
+                                        readerOpenPageOverride = -1
+                                        readerOpenBookmark = false
+                                        readerOpenNonce++
+                                        selectedCardForReader = -1
+                                        selectedSettingCategory = null
+                                        isAddingCategoryForType = null
+                                        isAddingZikir = false
+                                        selectedCustomZikir = null
+                                        selectedSearchCustomZikir = Triple(target.categoryType, target.category.id, target.zikir)
+                                    } else {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "Sabitlenen özel not bulunamadı.",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                                "day" -> {
+                                    val cardNum = entry.targetId.toIntOrNull()
+                                    if (cardNum != null && ZikirDataStore.getAllCardNumbers().contains(cardNum)) {
+                                        openCoreCard(cardNum)
+                                    } else {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "Sabitlenen takvim günü bulunamadı.",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    else -> {
+                        val cardNum = DelailulQuickAccessCatalog.parseCardNumberFromSideMenuId(item.id)
+                        if (cardNum != null) {
+                            openCoreCard(cardNum)
+                        }
+                    }
                 }
             }
 
@@ -2101,26 +2342,10 @@ fun MainApp(
                     hiddenItemIds = quickAccessPrefs.hiddenSideMenuIds,
                     isExpanded = isSideMenuExpanded,
                     onExpandChange = { isSideMenuExpanded = it },
-                    onItemClick = { item ->
-                        val selectedMode = DelailulQuickAccessCatalog.parseCalendarModeFromSideMenuId(item.id)
-                        if (selectedMode != null) {
-                            switchCalendarMode(selectedMode, null)
-                        } else {
-                            val cardNum = DelailulQuickAccessCatalog.parseCardNumberFromSideMenuId(item.id)
-                            if (cardNum != null) {
-                                openCoreCard(cardNum)
-                            }
-                        }
-                    },
+                    onItemClick = handleSideMenuAction,
                     topActions = sideMenuTopActions,
-                    onTopActionClick = { topItem ->
-                        when (topItem.id) {
-                            DelailulQuickAccessCatalog.SIDE_TOP_RESUME_ID -> resumeLastRead()
-                            DelailulQuickAccessCatalog.SIDE_TOP_AMOLED_ID -> {
-                                launchAmoledZikirmatik()
-                            }
-                        }
-                    },
+                    onTopActionClick = handleSideMenuAction,
+                    customOrderIds = quickAccessPrefs.sideMenuOrder,
                     themeColor = currentThemeColor,
                     size = quickAccessPrefs.sideMenuSize,
                     style = quickAccessPrefs.sideMenuStyle,
@@ -2232,16 +2457,6 @@ fun MainApp(
                                 android.widget.Toast.LENGTH_SHORT
                             ).show()
                         }
-                        "qa_mini_counter" -> {
-                            ElementVisibilityManager.updateShowMiniCounter(
-                                context,
-                                !ElementVisibilityManager.showMiniCounter
-                            )
-                        }
-                        "qa_amoled_counter" -> {
-                            isSideMenuExpanded = false
-                            launchAmoledZikirmatik()
-                        }
                         "qa_view_mode" -> {
                             val nextMode = when (homeCardViewMode) {
                                 "full" -> "16_9"
@@ -2321,7 +2536,93 @@ fun MainApp(
                 modifier = Modifier.zIndex(300f)
             )
         }
+
+        // Tam Ekran Yan Menü Öğe Sabitleme Seçicisi
+        if (isSideMenuPinPickerOpen) {
+            val pinCandidates = remember(
+                CategoryDataStore.recordsCategories.size,
+                ZikirDataStore.zikirDataMap.size,
+                com.example.dream.DreamCalendarManager.seededYear,
+                isSideMenuPinPickerOpen
+            ) {
+                buildSideMenuPinCandidates()
+            }
+            SideMenuPinPickerOverlay(
+                candidates = pinCandidates,
+                pinnedEntries = quickAccessPrefs.pinnedSideMenuItems,
+                onPinEntry = { entry -> quickAccessPrefs.pinSideMenuEntry(context, entry) },
+                onUnpinEntry = { entryId -> quickAccessPrefs.unpinSideMenuEntry(context, entryId) },
+                onBack = { isSideMenuPinPickerOpen = false },
+                themeColor = currentThemeColor,
+                modifier = Modifier.zIndex(300f)
+            )
+        }
     }
+}
+
+private fun buildSideMenuPinCandidates(): List<PinnedSideMenuEntry> {
+    val entries = mutableListOf<PinnedSideMenuEntry>()
+
+    fun collectCategoryEntries(categories: List<CategoryItem>, parentPath: String) {
+        categories.forEach { cat ->
+            val currentPath = if (parentPath.isBlank()) cat.name else "$parentPath › ${cat.name}"
+            entries.add(
+                PinnedSideMenuEntry(
+                    id = "pin_cat_${cat.id}",
+                    kind = "category",
+                    title = cat.name,
+                    subtitle = if (parentPath.isBlank()) {
+                        "Kategori (${cat.zikirs.size} not)"
+                    } else {
+                        "Alt Kategori • $parentPath"
+                    },
+                    targetId = cat.id,
+                    secondaryId = "records"
+                )
+            )
+            cat.zikirs.forEach { zikir ->
+                entries.add(
+                    PinnedSideMenuEntry(
+                        id = "pin_note_${zikir.id}",
+                        kind = "note",
+                        title = zikir.title.ifBlank { "İsimsiz Not" },
+                        subtitle = "Özel Not • $currentPath",
+                        targetId = zikir.id,
+                        secondaryId = cat.id
+                    )
+                )
+            }
+            if (cat.subCategories.isNotEmpty()) {
+                collectCategoryEntries(cat.subCategories, currentPath)
+            }
+        }
+    }
+
+    collectCategoryEntries(CategoryDataStore.recordsCategories, "")
+
+    if (com.example.dream.DreamCalendarManager.isCalendarSeeded) {
+        ZikirDataStore.getAllCardNumbers().forEach { cardNum ->
+            val data = ZikirDataStore.zikirDataMap[cardNum]
+            if (data != null && com.example.dream.DreamCalendarManager.hasRecordedDream(data)) {
+                val dayMeta = com.example.dream.DreamCalendarManager.getCardMeta(cardNum)
+                val dayTitle = dayMeta?.let { "${it.dayOfMonth} ${it.monthName}" }
+                    ?: (ZikirDataStore.getTitle(cardNum) ?: data.title ?: "$cardNum. Gün")
+                val subtitle = dayMeta?.weekdayName?.let { "Takvim Notu • $it" } ?: "Takvim Notu"
+                entries.add(
+                    PinnedSideMenuEntry(
+                        id = "pin_day_$cardNum",
+                        kind = "day",
+                        title = dayTitle,
+                        subtitle = subtitle,
+                        targetId = cardNum.toString(),
+                        secondaryId = ""
+                    )
+                )
+            }
+        }
+    }
+
+    return entries
 }
 
 @Preview(showBackground = true, widthDp = 390, heightDp = 844)

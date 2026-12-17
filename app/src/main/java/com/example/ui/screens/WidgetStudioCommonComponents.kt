@@ -455,8 +455,8 @@ internal fun WidgetColorSection(
         }
 
         val activeSelectedColor: Color = if (selectedColorTarget == "bg" && bgAlpha < 0.9f) {
-            StudioPalettes.Palette1.colors.firstOrNull { col ->
-                col.alpha < 0.9f && abs(col.alpha - bgAlpha) < 0.04f
+            StudioPalettes.glassColors.firstOrNull { col ->
+                abs(col.alpha - bgAlpha) < 0.04f
             } ?: ClockWidgetPreferencesManager.parseColorSafe(activeHex, Color.Black)
         } else {
             ClockWidgetPreferencesManager.parseColorSafe(activeHex, Color.Black)
@@ -466,6 +466,7 @@ internal fun WidgetColorSection(
             selectedColor = activeSelectedColor,
             onColorSelected = { col -> onApplyColor(selectedColorTarget, col) },
             themeColor = primaryColor,
+            palettes = if (selectedColorTarget == "bg") StudioPalettes.widgetBgPalettes else StudioPalettes.allPalettes,
             showPaletteName = true,
             showHexAndRgbInputs = true,
             includeTransparentOptions = selectedColorTarget == "bg"

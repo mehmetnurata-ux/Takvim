@@ -97,7 +97,8 @@ fun FloatingSideMenu(
     pauseAutoHide: Boolean = false,
     autoHideDelayMs: Long = 5_000L,
     topActions: List<SideMenuItem> = emptyList(),
-    onTopActionClick: (SideMenuItem) -> Unit = {}
+    onTopActionClick: (SideMenuItem) -> Unit = {},
+    customOrderIds: List<String> = emptyList()
 ) {
     val visibleTopActions = remember(topActions, hiddenItemIds) {
         topActions.filter { !hiddenItemIds.contains(it.id) }
@@ -105,7 +106,16 @@ fun FloatingSideMenu(
     val visibleItems = remember(items, hiddenItemIds) {
         items.filter { !hiddenItemIds.contains(it.id) }
     }
-    if (visibleTopActions.isEmpty() && visibleItems.isEmpty()) return
+    val orderedMenuEntries = remember(visibleTopActions, visibleItems, customOrderIds) {
+        val combined = visibleTopActions.map { it to true } + visibleItems.map { it to false }
+        if (customOrderIds.isEmpty()) {
+            combined
+        } else {
+            val rankMap = customOrderIds.withIndex().associate { (index, id) -> id to index }
+            combined.sortedBy { (item, _) -> rankMap[item.id] ?: Int.MAX_VALUE }
+        }
+    }
+    if (orderedMenuEntries.isEmpty()) return
 
     BackHandler(enabled = isExpanded) {
         onExpandChange(false)
@@ -554,23 +564,7 @@ fun FloatingSideMenu(
                             )
                         }
 
-                        visibleTopActions.forEach { topItem ->
-                            SideMenuTile(
-                                item = topItem,
-                                themeColor = themeColor,
-                                style = style,
-                                tileHeight = tileHeight,
-                                fontSizeSp = tileFontSize,
-                                iconSizeDp = tileIconSize,
-                                fontFamily = fontFamily,
-                                onClick = {
-                                    if (collapseOnItemClick) onExpandChange(false)
-                                    onTopActionClick(topItem)
-                                }
-                            )
-                        }
-
-                        visibleItems.forEach { item ->
+                        orderedMenuEntries.forEach { (item, isTopAction) ->
                             SideMenuTile(
                                 item = item,
                                 themeColor = themeColor,
@@ -581,7 +575,7 @@ fun FloatingSideMenu(
                                 fontFamily = fontFamily,
                                 onClick = {
                                     if (collapseOnItemClick) onExpandChange(false)
-                                    onItemClick(item)
+                                    if (isTopAction) onTopActionClick(item) else onItemClick(item)
                                 }
                             )
                         }

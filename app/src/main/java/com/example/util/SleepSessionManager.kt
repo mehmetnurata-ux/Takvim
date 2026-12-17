@@ -270,6 +270,7 @@ object SleepSessionManager {
 
     fun resolveBarColor(colorId: String, themeColor: Color): Color = when {
         colorId == "tema" -> themeColor
+        colorId == "turuncu" -> CardCounterOrange
         colorId == "safir" -> Color(0xFF3B82F6)
         colorId == "zumrut" -> Color(0xFF10B981)
         colorId == "mor" -> Color(0xFF8B5CF6)
@@ -278,9 +279,9 @@ object SleepSessionManager {
         colorId.startsWith("#") -> try {
             Color(android.graphics.Color.parseColor(colorId))
         } catch (_: Exception) {
-            CardCounterOrange
+            Color(0xFFFDFF00)
         }
-        else -> CardCounterOrange
+        else -> Color(0xFFFDFF00)
     }
 
     val barColorPresets: List<Triple<String, String, Color?>> = listOf(

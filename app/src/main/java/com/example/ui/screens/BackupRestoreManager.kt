@@ -1612,10 +1612,10 @@ object BackupRestoreManager {
                 val prefsObj = root.optJSONObject("preferences")
                 if (prefsObj != null) {
                     listOf(
-                        "selectedThemeColorId", "selectedCardColorId", "selectedArabicFontId",
-                        "selectedTurkishFontId", "homeCardViewMode", "recordsCardViewMode",
-                        "memorizationCardViewMode", "fullCardStyle", "selectedHighlightPaletteId",
-                        "selectedHandleThemeId", "appTitle"
+                        "selectedThemeColorId", "selectedCardColorId",
+                        "selectedArabicFontId", "selectedTurkishFontId", "homeCardViewMode",
+                        "recordsCardViewMode", "memorizationCardViewMode", "fullCardStyle",
+                        "selectedHighlightPaletteId", "selectedHandleThemeId", "appTitle"
                     ).forEach { k ->
                         if (prefsObj.has(k)) editor.putString(k, prefsObj.getString(k))
                     }
@@ -2122,7 +2122,6 @@ object BackupRestoreManager {
             if (scope.includePreferences) {
                 ElementVisibilityManager.load(context)
                 ArabicSeparatorManager.load(context)
-                com.example.ui.components.ZikirCounterPreferences.load(context)
                 ReadingFilterManager.init(context, forceReload = true)
                 DailyVirdHatimManager.load(context, force = true)
             }

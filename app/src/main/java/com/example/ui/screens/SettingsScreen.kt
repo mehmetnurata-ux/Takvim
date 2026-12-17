@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.SpaceDashboard
 import androidx.compose.material.icons.filled.TextFormat
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.WbSunny
@@ -123,11 +122,6 @@ val defaultSettingCategories = listOf(
         id = "nav_bar",
         title = "Navigasyon Barı",
         icon = Icons.Filled.SpaceDashboard
-    ),
-    SettingCategory(
-        id = "counter_settings",
-        title = "Tekrar Sayacı",
-        icon = Icons.Filled.TouchApp
     ),
     SettingCategory(
         id = "copy_module",

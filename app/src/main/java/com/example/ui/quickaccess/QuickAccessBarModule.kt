@@ -45,7 +45,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExposurePlus1
 import androidx.compose.material.icons.filled.FormatLineSpacing
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -186,7 +185,6 @@ private fun iconForReaderTool(tool: ReaderToolKind): ImageVector = when (tool) {
     ReaderToolKind.LINE_SPACING -> Icons.Default.FormatLineSpacing
     ReaderToolKind.VERTICAL_OFFSET -> Icons.Default.SwapVert
     ReaderToolKind.KEEP_SCREEN_ON -> Icons.Default.LightMode
-    ReaderToolKind.MINI_COUNTER -> Icons.Default.ExposurePlus1
 }
 
 private fun Modifier.verticalUpwardsLayout(): Modifier = this.layout { measurable, constraints ->
@@ -748,8 +746,7 @@ fun FloatingQuickAccessBar(
                         ) {
                             flyoutTools.forEachIndexed { idx, tool ->
                                 val isToolSelected = activeAdjustmentTool == tool ||
-                                    (tool == ReaderToolKind.KEEP_SCREEN_ON && ActiveReaderToolsController.keepScreenOn) ||
-                                    (tool == ReaderToolKind.MINI_COUNTER && ActiveReaderToolsController.showMiniCounter)
+                                    (tool == ReaderToolKind.KEEP_SCREEN_ON && ActiveReaderToolsController.keepScreenOn)
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
@@ -808,8 +805,7 @@ fun FloatingQuickAccessBar(
                         ) {
                             flyoutTools.forEachIndexed { idx, tool ->
                                 val isToolSelected = activeAdjustmentTool == tool ||
-                                    (tool == ReaderToolKind.KEEP_SCREEN_ON && ActiveReaderToolsController.keepScreenOn) ||
-                                    (tool == ReaderToolKind.MINI_COUNTER && ActiveReaderToolsController.showMiniCounter)
+                                    (tool == ReaderToolKind.KEEP_SCREEN_ON && ActiveReaderToolsController.keepScreenOn)
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Bottom,
@@ -1070,8 +1066,7 @@ private fun formatReaderToolValue(
         if (verticalOffsetDp > 0) "+${verticalOffsetDp}dp" else "${verticalOffsetDp}dp"
     }
     ReaderToolKind.CATEGORY,
-    ReaderToolKind.KEEP_SCREEN_ON,
-    ReaderToolKind.MINI_COUNTER -> ""
+    ReaderToolKind.KEEP_SCREEN_ON -> ""
 }
 
 @Composable
@@ -1113,8 +1108,7 @@ private fun ReaderLiveAdjustmentCard(
                 if (verticalOffsetDp > 0) "+${verticalOffsetDp}dp" else "${verticalOffsetDp}dp"
             }
             ReaderToolKind.CATEGORY,
-            ReaderToolKind.KEEP_SCREEN_ON,
-            ReaderToolKind.MINI_COUNTER -> ""
+            ReaderToolKind.KEEP_SCREEN_ON -> ""
         }
     }
 
@@ -1124,8 +1118,7 @@ private fun ReaderLiveAdjustmentCard(
         ReaderToolKind.LINE_SPACING -> "Varsayılan: 0sp"
         ReaderToolKind.VERTICAL_OFFSET -> "Varsayılan: 0dp"
         ReaderToolKind.CATEGORY,
-        ReaderToolKind.KEEP_SCREEN_ON,
-        ReaderToolKind.MINI_COUNTER -> ""
+        ReaderToolKind.KEEP_SCREEN_ON -> ""
     }
 
     val isDefaultValue = when (tool) {
@@ -1134,8 +1127,7 @@ private fun ReaderLiveAdjustmentCard(
         ReaderToolKind.LINE_SPACING -> lineSpacingOffset == 0
         ReaderToolKind.VERTICAL_OFFSET -> verticalOffsetDp == 0
         ReaderToolKind.CATEGORY,
-        ReaderToolKind.KEEP_SCREEN_ON,
-        ReaderToolKind.MINI_COUNTER -> true
+        ReaderToolKind.KEEP_SCREEN_ON -> true
     }
 
     val canDecrease = when (tool) {
@@ -1144,8 +1136,7 @@ private fun ReaderLiveAdjustmentCard(
         ReaderToolKind.LINE_SPACING -> lineSpacingOffset > -24
         ReaderToolKind.VERTICAL_OFFSET -> true
         ReaderToolKind.CATEGORY,
-        ReaderToolKind.KEEP_SCREEN_ON,
-        ReaderToolKind.MINI_COUNTER -> false
+        ReaderToolKind.KEEP_SCREEN_ON -> false
     }
 
     val canIncrease = when (tool) {
@@ -1154,8 +1145,7 @@ private fun ReaderLiveAdjustmentCard(
         ReaderToolKind.LINE_SPACING -> lineSpacingOffset < 60
         ReaderToolKind.VERTICAL_OFFSET -> true
         ReaderToolKind.CATEGORY,
-        ReaderToolKind.KEEP_SCREEN_ON,
-        ReaderToolKind.MINI_COUNTER -> false
+        ReaderToolKind.KEEP_SCREEN_ON -> false
     }
 
     Surface(
@@ -1281,8 +1271,7 @@ private fun ReaderLiveAdjustmentCard(
                                     ReaderToolKind.LINE_SPACING -> ActiveReaderToolsController.changeLineSpacing(-2)
                                     ReaderToolKind.VERTICAL_OFFSET -> ActiveReaderToolsController.changeVerticalOffset(-3)
                                     ReaderToolKind.CATEGORY,
-                                    ReaderToolKind.KEEP_SCREEN_ON,
-                                    ReaderToolKind.MINI_COUNTER -> Unit
+                                    ReaderToolKind.KEEP_SCREEN_ON -> Unit
                                 }
                             }
                         )
@@ -1365,8 +1354,7 @@ private fun ReaderLiveAdjustmentCard(
                                     ReaderToolKind.LINE_SPACING -> ActiveReaderToolsController.changeLineSpacing(2)
                                     ReaderToolKind.VERTICAL_OFFSET -> ActiveReaderToolsController.changeVerticalOffset(3)
                                     ReaderToolKind.CATEGORY,
-                                    ReaderToolKind.KEEP_SCREEN_ON,
-                                    ReaderToolKind.MINI_COUNTER -> Unit
+                                    ReaderToolKind.KEEP_SCREEN_ON -> Unit
                                 }
                             }
                         )
@@ -1422,8 +1410,7 @@ private fun ReaderLiveAdjustmentCard(
                                 ReaderToolKind.LINE_SPACING -> ActiveReaderToolsController.resetLineSpacing()
                                 ReaderToolKind.VERTICAL_OFFSET -> ActiveReaderToolsController.resetVerticalOffset()
                                 ReaderToolKind.CATEGORY,
-                                ReaderToolKind.KEEP_SCREEN_ON,
-                                ReaderToolKind.MINI_COUNTER -> Unit
+                                ReaderToolKind.KEEP_SCREEN_ON -> Unit
                             }
                         }
                     )
@@ -1474,8 +1461,7 @@ private fun ReaderEnlargedPillControl(
         ReaderToolKind.LINE_SPACING -> lineSpacingOffset == 0
         ReaderToolKind.VERTICAL_OFFSET -> verticalOffsetDp == 0
         ReaderToolKind.CATEGORY,
-        ReaderToolKind.KEEP_SCREEN_ON,
-        ReaderToolKind.MINI_COUNTER -> true
+        ReaderToolKind.KEEP_SCREEN_ON -> true
     }
 
     val canDecrease = when (tool) {
@@ -1484,8 +1470,7 @@ private fun ReaderEnlargedPillControl(
         ReaderToolKind.LINE_SPACING -> lineSpacingOffset > -24
         ReaderToolKind.VERTICAL_OFFSET -> true
         ReaderToolKind.CATEGORY,
-        ReaderToolKind.KEEP_SCREEN_ON,
-        ReaderToolKind.MINI_COUNTER -> false
+        ReaderToolKind.KEEP_SCREEN_ON -> false
     }
 
     val canIncrease = when (tool) {
@@ -1494,8 +1479,7 @@ private fun ReaderEnlargedPillControl(
         ReaderToolKind.LINE_SPACING -> lineSpacingOffset < 60
         ReaderToolKind.VERTICAL_OFFSET -> true
         ReaderToolKind.CATEGORY,
-        ReaderToolKind.KEEP_SCREEN_ON,
-        ReaderToolKind.MINI_COUNTER -> false
+        ReaderToolKind.KEEP_SCREEN_ON -> false
     }
 
     val outerCornerDp = enlargedCornerStyle.radiusDp.dp
@@ -1510,8 +1494,7 @@ private fun ReaderEnlargedPillControl(
             ReaderToolKind.LINE_SPACING -> ActiveReaderToolsController.resetLineSpacing()
             ReaderToolKind.VERTICAL_OFFSET -> ActiveReaderToolsController.resetVerticalOffset()
             ReaderToolKind.CATEGORY,
-            ReaderToolKind.KEEP_SCREEN_ON,
-            ReaderToolKind.MINI_COUNTER -> Unit
+            ReaderToolKind.KEEP_SCREEN_ON -> Unit
         }
     }
 

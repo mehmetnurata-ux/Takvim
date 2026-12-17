@@ -1,6 +1,10 @@
 package com.example.ui.quickaccess
 
 import android.content.Context
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -9,6 +13,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.ui.components.ArabicSeparatorManager
 import com.example.ui.theme.CoverPalette1Colors
+import org.json.JSONArray
+import org.json.JSONObject
 
 const val QUICK_ACTION_READER_MODE_SET_ID = "qa_reader_mode_set"
 const val QUICK_ACTION_READER_TOOLS_SET_ID = "qa_reader_tools_set"
@@ -87,6 +93,33 @@ data class SideMenuItem(
     val enabled: Boolean = true
 )
 
+/**
+ * Yan menüye kullanıcı tarafından sabitlenen dinamik Takvim & Not öğesi.
+ * kind değerleri: "category" (Kategori), "note" (Özel Not), "day" (Takvim Günü)
+ */
+data class PinnedSideMenuEntry(
+    val id: String,
+    val kind: String,
+    val title: String,
+    val subtitle: String = "",
+    val targetId: String = "",
+    val secondaryId: String = ""
+) {
+    fun toSideMenuItem(activeSectionId: String? = null): SideMenuItem {
+        val itemIcon = when (kind) {
+            "category" -> Icons.Default.Folder
+            "note" -> Icons.Default.Description
+            else -> Icons.Default.CalendarToday
+        }
+        return SideMenuItem(
+            id = id,
+            title = title,
+            icon = itemIcon,
+            isSelected = activeSectionId == id
+        )
+    }
+}
+
 data class QuickAccessItem(
     val id: String,
     val title: String,
@@ -97,8 +130,8 @@ data class QuickAccessItem(
 )
 
 /**
- * Yan Menü ve Hızlı Erişim Çubuğu için tüm ayarları, sıralamaları, gizlenen düğmeleri
- * ve sürüklenen son X/Y konumlarını SharedPreferences üzerinde kalıcı olarak yönetir.
+ * Yan Menü ve Hızlı Erişim Çubuğu için tüm ayarları, sıralamaları, gizlenen düğmeleri,
+ * sabitlenen öğeleri ve sürüklenen son X/Y konumlarını SharedPreferences üzerinde kalıcı olarak yönetir.
  */
 class QuickAccessPreferencesManager(
     private val prefsName: String = com.example.data.preferences.AppPrefStore.QUICK_ACCESS.fileName,
@@ -119,6 +152,12 @@ class QuickAccessPreferencesManager(
     var sideMenuStyle by mutableStateOf(OverlaySurfaceStyle.FROSTED_DARK)
         private set
     var hiddenSideMenuIds by mutableStateOf(emptySet<String>())
+        private set
+    var pinnedSideMenuItems by mutableStateOf(emptyList<PinnedSideMenuEntry>())
+        private set
+    var sideMenuOrder by mutableStateOf(emptyList<String>())
+        private set
+    var defaultHiddenSideMenuIds by mutableStateOf(emptySet<String>())
         private set
 
     // --- Yüzen Hızlı Erişim Çubuğu Durumları ---
@@ -150,35 +189,122 @@ class QuickAccessPreferencesManager(
         private set
 
     private var hasLoaded: Boolean = false
+    private var catalogSideMenuIds: List<String> = emptyList()
     private var registeredSideMenuIds: Set<String> = emptySet()
     private var registeredQuickActionIds: Set<String> = emptySet()
     private var defaultQuickSlotIds: List<String> = emptyList()
+
+    val isSideMenuOrderCustom: Boolean
+        get() = sideMenuOrder != computeDefaultSideMenuOrder(pinnedSideMenuItems.map { it.id })
+
+    private fun computeDefaultSideMenuOrder(pinnedIds: List<String>): List<String> {
+        val baseIds = (catalogSideMenuIds + pinnedIds).distinct()
+        val topIds = baseIds.filter { it.startsWith("side_top_") }
+        val pinIds = pinnedIds.distinct()
+        val secIds = baseIds.filter { it.startsWith("sec_") || it.startsWith("side_mode_") }
+        val toolIds = baseIds.filter { it.startsWith("tool_") }
+        val setIds = baseIds.filter { it.startsWith("set_") }
+        val otherIds = baseIds.filterNot {
+            it.startsWith("side_top_") ||
+                it.startsWith("pin_") ||
+                it.startsWith("sec_") ||
+                it.startsWith("side_mode_") ||
+                it.startsWith("tool_") ||
+                it.startsWith("set_")
+        }
+        return (topIds + pinIds + secIds + toolIds + setIds + otherIds).distinct()
+    }
+
+    private fun parsePinnedEntries(json: String?): List<PinnedSideMenuEntry> {
+        if (json.isNullOrBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(json)
+            val result = mutableListOf<PinnedSideMenuEntry>()
+            val seenIds = mutableSetOf<String>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id", "").trim()
+                val kind = obj.optString("kind", "").trim()
+                val title = obj.optString("title", "").trim()
+                if (id.isEmpty() || kind.isEmpty() || title.isEmpty() || !seenIds.add(id)) continue
+                result.add(
+                    PinnedSideMenuEntry(
+                        id = id,
+                        kind = kind,
+                        title = title,
+                        subtitle = obj.optString("subtitle", ""),
+                        targetId = obj.optString("targetId", ""),
+                        secondaryId = obj.optString("secondaryId", "")
+                    )
+                )
+            }
+            result
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun serializePinnedEntries(entries: List<PinnedSideMenuEntry>): String {
+        val arr = JSONArray()
+        entries.forEach { entry ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", entry.id)
+                    put("kind", entry.kind)
+                    put("title", entry.title)
+                    put("subtitle", entry.subtitle)
+                    put("targetId", entry.targetId)
+                    put("secondaryId", entry.secondaryId)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun reconcileSideMenuOrder(savedOrder: List<String>, pinnedIds: List<String>): List<String> {
+        val defaultOrder = computeDefaultSideMenuOrder(pinnedIds)
+        val validSet = defaultOrder.toSet()
+        val kept = savedOrder.filter { validSet.contains(it) }.distinct().toMutableList()
+        val missing = defaultOrder.filter { !kept.contains(it) }
+        kept.addAll(missing)
+        return kept
+    }
 
     fun load(
         context: Context,
         allSideMenuIds: List<String>,
         allQuickActionIds: List<String>,
-        defaultQuickSlots: List<String> = allQuickActionIds.take(maxQuickSlots)
+        defaultQuickSlots: List<String> = allQuickActionIds.take(maxQuickSlots),
+        defaultHiddenSideMenu: Set<String> = emptySet()
     ) {
-        val nextSideMenuIds = allSideMenuIds.toSet()
+        val distinctCatalogSideIds = allSideMenuIds.distinct()
         val nextQuickActionIds = allQuickActionIds.toSet()
         val nextDefaultSlots = defaultQuickSlots
             .filter { nextQuickActionIds.contains(it) }
             .distinct()
             .take(maxQuickSlots)
+        val nextDefaultHiddenSide = defaultHiddenSideMenu.intersect(distinctCatalogSideIds.toSet())
         if (hasLoaded &&
-            registeredSideMenuIds == nextSideMenuIds &&
+            catalogSideMenuIds == distinctCatalogSideIds &&
+            defaultHiddenSideMenuIds == nextDefaultHiddenSide &&
             registeredQuickActionIds == nextQuickActionIds &&
             defaultQuickSlotIds == nextDefaultSlots
         ) {
             return
         }
         hasLoaded = true
-        registeredSideMenuIds = nextSideMenuIds
+        catalogSideMenuIds = distinctCatalogSideIds
         registeredQuickActionIds = nextQuickActionIds
         defaultQuickSlotIds = nextDefaultSlots
+        defaultHiddenSideMenuIds = nextDefaultHiddenSide
 
         val prefs = com.example.data.preferences.AppPreferencesManager.prefsByName(context, prefsName)
+
+        val loadedPinned = parsePinnedEntries(prefs.getString("side_menu_pinned_json", null))
+        pinnedSideMenuItems = loadedPinned
+
+        val nextSideMenuIds = (distinctCatalogSideIds + loadedPinned.map { it.id }).toSet()
+        registeredSideMenuIds = nextSideMenuIds
 
         isSideMenuVisible = prefs.getBoolean("side_menu_visible", true)
         isSideMenuHandleVisible = prefs.getBoolean("side_menu_handle_visible", true)
@@ -187,17 +313,55 @@ class QuickAccessPreferencesManager(
         sideMenuSize = SideMenuSize.fromKey(prefs.getString("side_menu_size", SideMenuSize.SMALL.key))
         sideMenuStyle = OverlaySurfaceStyle.fromKey(prefs.getString("side_menu_style", OverlaySurfaceStyle.FROSTED_DARK.key))
 
-        val parsedHidden = prefs.getString("side_menu_hidden_ids", null)
+        val hasSavedHidden = prefs.contains("side_menu_hidden_ids")
+        val knownIds = prefs.getString("side_menu_known_ids", null)
             ?.split(",")
             ?.map { it.trim() }
-            ?.filter { it.isNotEmpty() && registeredSideMenuIds.contains(it) }
+            ?.filter { it.isNotEmpty() }
             ?.toSet()
-            .orEmpty()
-        hiddenSideMenuIds = if (registeredSideMenuIds.isNotEmpty() && parsedHidden.size >= registeredSideMenuIds.size) {
-            emptySet()
+            ?: if (hasSavedHidden) {
+                registeredSideMenuIds - nextDefaultHiddenSide
+            } else {
+                emptySet()
+            }
+
+        val newlyAddedDefaults = if (!hasSavedHidden) {
+            nextDefaultHiddenSide
+        } else {
+            (registeredSideMenuIds - knownIds).intersect(nextDefaultHiddenSide)
+        }
+
+        val parsedHidden = if (!hasSavedHidden) {
+            nextDefaultHiddenSide
+        } else {
+            prefs.getString("side_menu_hidden_ids", null)
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() && registeredSideMenuIds.contains(it) }
+                ?.toSet()
+                .orEmpty() + newlyAddedDefaults
+        }
+
+        val normalizedHidden = if (registeredSideMenuIds.isNotEmpty() && parsedHidden.size >= registeredSideMenuIds.size) {
+            if (nextDefaultHiddenSide.size < registeredSideMenuIds.size) nextDefaultHiddenSide else emptySet()
         } else {
             parsedHidden
         }
+        hiddenSideMenuIds = normalizedHidden
+
+        if (nextDefaultHiddenSide.isNotEmpty() && (!hasSavedHidden || knownIds != registeredSideMenuIds)) {
+            prefs.edit()
+                .putString("side_menu_hidden_ids", normalizedHidden.sorted().joinToString(","))
+                .putString("side_menu_known_ids", registeredSideMenuIds.sorted().joinToString(","))
+                .apply()
+        }
+
+        val savedOrder = prefs.getString("side_menu_order", null)
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+        sideMenuOrder = reconcileSideMenuOrder(savedOrder, loadedPinned.map { it.id })
 
         isQuickBarVisible = prefs.getBoolean("qa_visible", true)
         quickBarOrientation = QuickAccessOrientation.fromKey(prefs.getString("qa_orientation", QuickAccessOrientation.VERTICAL.key))
@@ -290,7 +454,97 @@ class QuickAccessPreferencesManager(
     fun showAllSideMenuButtons(context: Context) {
         hiddenSideMenuIds = emptySet()
         com.example.data.preferences.AppPreferencesManager.prefsByName(context, prefsName)
-            .edit().remove("side_menu_hidden_ids").apply()
+            .edit().putString("side_menu_hidden_ids", "").apply()
+    }
+
+    fun resetSideMenuButtonsToDefault(context: Context) {
+        val next = defaultHiddenSideMenuIds.intersect(registeredSideMenuIds)
+        hiddenSideMenuIds = next
+        com.example.data.preferences.AppPreferencesManager.prefsByName(context, prefsName)
+            .edit().putString("side_menu_hidden_ids", next.sorted().joinToString(",")).apply()
+    }
+
+    fun pinSideMenuEntry(context: Context, entry: PinnedSideMenuEntry): Boolean {
+        if (pinnedSideMenuItems.any { it.id == entry.id }) return false
+        val nextPinned = pinnedSideMenuItems + entry
+        pinnedSideMenuItems = nextPinned
+
+        val nextRegistered = registeredSideMenuIds + entry.id
+        registeredSideMenuIds = nextRegistered
+
+        val nextHidden = hiddenSideMenuIds - entry.id
+        hiddenSideMenuIds = nextHidden
+
+        val nextOrder = sideMenuOrder.toMutableList()
+        if (!nextOrder.contains(entry.id)) {
+            val lastPinOrTopIndex = nextOrder.indexOfLast {
+                it.startsWith("pin_") || it.startsWith("side_top_")
+            }
+            if (lastPinOrTopIndex >= 0) {
+                nextOrder.add(lastPinOrTopIndex + 1, entry.id)
+            } else {
+                nextOrder.add(0, entry.id)
+            }
+        }
+        val reconciled = reconcileSideMenuOrder(nextOrder, nextPinned.map { it.id })
+        sideMenuOrder = reconciled
+
+        com.example.data.preferences.AppPreferencesManager.prefsByName(context, prefsName)
+            .edit()
+            .putString("side_menu_pinned_json", serializePinnedEntries(nextPinned))
+            .putString("side_menu_hidden_ids", nextHidden.sorted().joinToString(","))
+            .putString("side_menu_known_ids", nextRegistered.sorted().joinToString(","))
+            .putString("side_menu_order", reconciled.joinToString(","))
+            .apply()
+        return true
+    }
+
+    fun unpinSideMenuEntry(context: Context, entryId: String) {
+        val nextPinned = pinnedSideMenuItems.filterNot { it.id == entryId }
+        if (nextPinned.size == pinnedSideMenuItems.size) return
+        pinnedSideMenuItems = nextPinned
+
+        val nextRegistered = registeredSideMenuIds - entryId
+        registeredSideMenuIds = nextRegistered
+
+        val nextHidden = hiddenSideMenuIds - entryId
+        hiddenSideMenuIds = nextHidden
+
+        val nextOrder = sideMenuOrder.filterNot { it == entryId }
+        sideMenuOrder = nextOrder
+
+        com.example.data.preferences.AppPreferencesManager.prefsByName(context, prefsName)
+            .edit()
+            .putString("side_menu_pinned_json", serializePinnedEntries(nextPinned))
+            .putString("side_menu_hidden_ids", nextHidden.sorted().joinToString(","))
+            .putString("side_menu_known_ids", nextRegistered.sorted().joinToString(","))
+            .putString("side_menu_order", nextOrder.joinToString(","))
+            .apply()
+    }
+
+    fun moveSideMenuItemInOrder(context: Context, movedId: String, targetId: String, moveDown: Boolean) {
+        if (movedId == targetId) return
+        val current = sideMenuOrder.toMutableList()
+        if (!current.contains(movedId) || !current.contains(targetId)) return
+        current.remove(movedId)
+        val targetIndex = current.indexOf(targetId)
+        if (targetIndex == -1) return
+        val insertIndex = if (moveDown) targetIndex + 1 else targetIndex
+        current.add(insertIndex.coerceIn(0, current.size), movedId)
+        sideMenuOrder = current
+        com.example.data.preferences.AppPreferencesManager.prefsByName(context, prefsName)
+            .edit()
+            .putString("side_menu_order", current.joinToString(","))
+            .apply()
+    }
+
+    fun resetSideMenuOrder(context: Context) {
+        val defaultOrder = computeDefaultSideMenuOrder(pinnedSideMenuItems.map { it.id })
+        sideMenuOrder = defaultOrder
+        com.example.data.preferences.AppPreferencesManager.prefsByName(context, prefsName)
+            .edit()
+            .putString("side_menu_order", defaultOrder.joinToString(","))
+            .apply()
     }
 
     // --- Hızlı Erişim Çubuğu Güncelleyicileri ---

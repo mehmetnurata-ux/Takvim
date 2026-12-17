@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -86,7 +85,7 @@ import kotlin.math.roundToInt
 internal fun DeskClockAndTrackerLivePreviewBox(
     primaryColor: Color,
     btStatus: com.example.util.BluetoothHeadsetStatus,
-    previewForceBluetooth: Boolean,
+    previewForceBluetooth: Boolean = false,
     previewCalendarMode: HomeCalendarMode = HomeCalendarMode.DAILY,
     previewTarget: CardAppearanceTarget = CardAppearanceTarget.HOME,
     testTag: String = "desk_clock_live_preview",
@@ -570,7 +569,6 @@ internal fun DeskClockSettingsContent(
     var selectedSleepStyleSection by remember { mutableStateOf("corner") }
     var selectedBarMode by remember { mutableStateOf(ElementVisibilityManager.homeCalendarMode) }
     val effectiveSelectedBarMode = selectedBarMode
-    var previewForceBluetooth by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     var hasDndPolicyAccess by remember { mutableStateOf(SilentModeManager.hasPolicyAccess(context)) }
@@ -610,7 +608,7 @@ internal fun DeskClockSettingsContent(
             .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Önizleme Başlık Satırı: Önizleme | BT Test | Sıfırla
+        // Önizleme Başlık Satırı: Önizleme | Sıfırla
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -626,83 +624,40 @@ internal fun DeskClockSettingsContent(
                 ),
                 modifier = Modifier.testTag("subheading_desk_clock_preview")
             )
+            val pillShape = RoundedCornerShape(8.dp)
+            val actionRed = Color(0xFFDC2626)
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .clip(pillShape)
+                    .background(actionRed)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(color = PureWhite),
+                        onClick = {
+                            ElementVisibilityManager.resetDeskClockAndSleepBarDefaults(context, selectedTarget)
+                        }
+                    )
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .testTag("desk_clock_reset_defaults_btn"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                val pillShape = RoundedCornerShape(8.dp)
-                val actionRed = Color(0xFFDC2626)
-                Row(
-                    modifier = Modifier
-                        .clip(pillShape)
-                        .background(if (previewForceBluetooth) actionRed else actionRed.copy(alpha = 0.14f))
-                        .border(
-                            width = 1.dp,
-                            color = actionRed,
-                            shape = pillShape
-                        )
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(color = if (previewForceBluetooth) PureWhite else actionRed),
-                            onClick = { previewForceBluetooth = !previewForceBluetooth }
-                        )
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .testTag("desk_clock_bt_preview_toggle_btn"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Headphones,
-                        contentDescription = "Bluetooth Testi",
-                        tint = if (previewForceBluetooth) PureWhite else actionRed,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "BT Test",
-                        style = TextStyle(
-                            fontFamily = FontFamily.Default,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
-                            color = if (previewForceBluetooth) PureWhite else actionRed
-                        ),
-                        maxLines = 1
-                    )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .clip(pillShape)
-                        .background(actionRed)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(color = PureWhite),
-                            onClick = {
-                                ElementVisibilityManager.resetDeskClockAndSleepBarDefaults(context, selectedTarget)
-                                previewForceBluetooth = false
-                            }
-                        )
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .testTag("desk_clock_reset_defaults_btn"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Varsayılanlara Sıfırla",
-                        tint = PureWhite,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "Sıfırla",
-                        style = TextStyle(
-                            fontFamily = FontFamily.Default,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
-                            color = PureWhite
-                        ),
-                        maxLines = 1
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Varsayılanlara Sıfırla",
+                    tint = PureWhite,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "Sıfırla",
+                    style = TextStyle(
+                        fontFamily = FontFamily.Default,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp,
+                        color = PureWhite
+                    ),
+                    maxLines = 1
+                )
             }
         }
 
@@ -710,7 +665,7 @@ internal fun DeskClockSettingsContent(
         DeskClockAndTrackerLivePreviewBox(
             primaryColor = primaryColor,
             btStatus = btStatus,
-            previewForceBluetooth = previewForceBluetooth,
+            previewForceBluetooth = false,
             previewCalendarMode = if (selectedTab == "sleep" && hasCalendarModes) effectiveSelectedBarMode else HomeCalendarMode.DAILY,
             previewTarget = selectedTarget,
             testTag = "desk_clock_live_preview"
@@ -1198,57 +1153,6 @@ internal fun DeskClockSettingsContent(
                         ),
                         modifier = Modifier.testTag("subheading_sleep_bar_color")
                     )
-
-                    val isDefaultOrange = sleepColorId == "turuncu" ||
-                        sleepColorId.equals("#FF6B35", ignoreCase = true)
-                    val isThemeColor = sleepColorId == "tema"
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val quickSleepPresets = listOf(
-                            Triple("turuncu", "Varsayılan Turuncu", isDefaultOrange),
-                            Triple("tema", "Uygulama Teması", isThemeColor)
-                        )
-                        quickSleepPresets.forEach { (presetId, presetLabel, active) ->
-                            val chipShape = RoundedCornerShape(6.dp)
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .minimumInteractiveComponentSize()
-                                    .height(40.dp)
-                                    .clip(chipShape)
-                                    .background(if (active) primaryColor else PureWhite)
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (active) primaryColor else Color(0xFFE2E8F0),
-                                        shape = chipShape
-                                    )
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = ripple(color = if (active) PureWhite else primaryColor),
-                                        onClick = {
-                                            ElementVisibilityManager.setSleepBarColorId(context, presetId, selectedTarget)
-                                        }
-                                    )
-                                    .padding(horizontal = 10.dp)
-                                    .testTag("sleep_bar_color_$presetId"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = presetLabel,
-                                    style = TextStyle(
-                                        fontFamily = FontFamily.Default,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        color = if (active) PureWhite else OnSurfaceLight
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
 
                     StudioColorPickerPanel(
                         selectedColor = previewSleepBarColor,

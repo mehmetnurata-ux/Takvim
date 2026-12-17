@@ -92,8 +92,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
 import android.app.Activity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -1259,7 +1257,6 @@ fun ReaderScreenCore(
             effectiveArabicLineSpacingOffset = activeToolsLineSpacingOffset,
             textVerticalOffsetDp = activeToolsVerticalOffsetDp,
             keepScreenOn = ElementVisibilityManager.keepScreenOnDuringReading,
-            showMiniCounter = ElementVisibilityManager.showMiniCounter,
             onToggleKeepScreenOn = {
                 doHaptic()
                 val next = !ElementVisibilityManager.keepScreenOnDuringReading
@@ -1269,11 +1266,6 @@ fun ReaderScreenCore(
                     if (next) "Okuma sırasında ekran açık tutulacak" else "Ekran açık tutma kapatıldı",
                     Toast.LENGTH_SHORT
                 ).show()
-            },
-            onToggleMiniCounter = {
-                doHaptic()
-                val next = !ElementVisibilityManager.showMiniCounter
-                ElementVisibilityManager.updateShowMiniCounter(context, next)
             },
             onSelectMode = onSelectReaderMode,
             onOpenCategory = onOpenReaderCategory,
@@ -1361,103 +1353,6 @@ fun ReaderScreenCore(
                 }
             }
         )
-
-        val isCounterVisible = ElementVisibilityManager.showMiniCounter &&
-            !isEditMode &&
-            !isNoteEditMode &&
-            !showCategoryPlacementScreen &&
-            !showImageViewer &&
-            !showDeleteDialog &&
-            !showInReaderSearchDialog &&
-            !showFilterDialog
-
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .zIndex(25f)
-        ) {
-            val density = LocalDensity.current
-            val counterConfig = com.example.ui.components.ZikirCounterPreferences.config
-            val containerWidthPx = constraints.maxWidth.toFloat()
-            val containerHeightPx = constraints.maxHeight.toFloat()
-            val statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat()
-            val navBarBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
-            val cardWidthPx = containerWidthPx * counterConfig.widthFraction.coerceIn(0.60f, 1.0f)
-            val cardHeightPx = with(density) { counterConfig.heightDp.coerceIn(82f, 196f).dp.toPx() }
-            val defaultBottomMarginPx = with(density) { 52.dp.toPx() }
-            val safeMarginPx = with(density) { 4.dp.toPx() }
-
-            val availX = (containerWidthPx - cardWidthPx).coerceAtLeast(0f)
-            val minY = statusBarTopPx + safeMarginPx
-            val maxY = (containerHeightPx - navBarBottomPx - cardHeightPx - safeMarginPx).coerceAtLeast(minY)
-            val availY = (maxY - minY).coerceAtLeast(0f)
-
-            val isLocked = counterConfig.isPositionLocked
-            val savedX = if (isLocked) {
-                availX * 0.5f
-            } else {
-                availX * counterConfig.posXFraction.coerceIn(0f, 1f)
-            }
-            val savedY = if (isLocked || counterConfig.posYFraction < 0f) {
-                (maxY - defaultBottomMarginPx).coerceIn(minY, maxY)
-            } else {
-                (minY + availY * counterConfig.posYFraction.coerceIn(0f, 1f)).coerceIn(minY, maxY)
-            }
-
-            var isDragging by remember { mutableStateOf(false) }
-            var dragX by remember { mutableFloatStateOf(savedX) }
-            var dragY by remember { mutableFloatStateOf(savedY) }
-
-            LaunchedEffect(savedX, savedY, isDragging, isLocked) {
-                if (!isDragging || isLocked) {
-                    isDragging = false
-                    dragX = savedX
-                    dragY = savedY
-                }
-            }
-
-            val displayX = if (!isLocked && isDragging) dragX else savedX
-            val displayY = if (!isLocked && isDragging) dragY else savedY
-
-            AnimatedVisibility(
-                visible = isCounterVisible,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier
-                    .offset { IntOffset(displayX.roundToInt(), displayY.roundToInt()) }
-            ) {
-                com.example.ui.components.ZikirmatikReaderCounter(
-                    title = "Tekrar Sayacı",
-                    counterKey = zikirKey,
-                    centerInParent = false,
-                    maxAvailableWidth = maxWidth,
-                    onDragDelta = if (isLocked) null else { delta ->
-                        if (!isDragging) {
-                            dragX = savedX
-                            dragY = savedY
-                            isDragging = true
-                        }
-                        dragX = (dragX + delta.x).coerceIn(0f, availX)
-                        dragY = (dragY + delta.y).coerceIn(minY, maxY)
-                    },
-                    onDragEnd = if (isLocked) null else {
-                        {
-                            val nextXFrac = if (availX > 0f) (dragX / availX).coerceIn(0f, 1f) else 0.5f
-                            val nextYFrac = if (availY > 0f) ((dragY - minY) / availY).coerceIn(0f, 1f) else 1f
-                            isDragging = false
-                            com.example.ui.components.ZikirCounterPreferences.setPosition(
-                                context,
-                                nextXFrac,
-                                nextYFrac
-                            )
-                        }
-                    },
-                    onDismiss = {
-                        ElementVisibilityManager.updateShowMiniCounter(context, false)
-                    }
-                )
-            }
-        }
 
         com.example.ui.components.GlobalAdvancedSelectionToolbar(
             selectionState = selectionState,

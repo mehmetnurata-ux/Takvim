@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -72,7 +71,6 @@ internal fun WeatherSettingsContent(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val btStatus = rememberBluetoothHeadsetStatus()
-    var previewForceBluetooth by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         SleepSessionManager.ensureLoaded(context)
@@ -86,7 +84,7 @@ internal fun WeatherSettingsContent(
             .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Önizleme Başlık Satırı: Önizleme | BT Test | Sıfırla (Takip Barı ve Sensörler ile birebir aynı)
+        // Önizleme Başlık Satırı: Önizleme | Sıfırla (Takip Barı ve Sensörler ile birebir aynı)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -102,84 +100,45 @@ internal fun WeatherSettingsContent(
                 ),
                 modifier = Modifier.testTag("subheading_weather_preview")
             )
+            val pillShape = RoundedCornerShape(8.dp)
+            val actionRed = Color(0xFFDC2626)
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .clip(pillShape)
+                    .background(actionRed)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(color = PureWhite),
+                        onClick = {
+                            ElementVisibilityManager.resetWeatherDefaults(context)
+                            Toast.makeText(
+                                context,
+                                "Hava durumu ayarları varsayılana sıfırlandı",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    )
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .testTag("weather_reset_defaults_btn"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                val pillShape = RoundedCornerShape(8.dp)
-                val actionRed = Color(0xFFDC2626)
-                Row(
-                    modifier = Modifier
-                        .clip(pillShape)
-                        .background(if (previewForceBluetooth) actionRed else actionRed.copy(alpha = 0.14f))
-                        .border(width = 1.dp, color = actionRed, shape = pillShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(color = if (previewForceBluetooth) PureWhite else actionRed),
-                            onClick = { previewForceBluetooth = !previewForceBluetooth }
-                        )
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .testTag("weather_bt_preview_toggle_btn"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Headphones,
-                        contentDescription = "Bluetooth Testi",
-                        tint = if (previewForceBluetooth) PureWhite else actionRed,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "BT Test",
-                        style = TextStyle(
-                            fontFamily = FontFamily.Default,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
-                            color = if (previewForceBluetooth) PureWhite else actionRed
-                        ),
-                        maxLines = 1
-                    )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .clip(pillShape)
-                        .background(actionRed)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(color = PureWhite),
-                            onClick = {
-                                ElementVisibilityManager.resetWeatherDefaults(context)
-                                previewForceBluetooth = false
-                                Toast.makeText(
-                                    context,
-                                    "Hava durumu ayarları varsayılana sıfırlandı",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        )
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .testTag("weather_reset_defaults_btn"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Varsayılanlara Sıfırla",
-                        tint = PureWhite,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "Sıfırla",
-                        style = TextStyle(
-                            fontFamily = FontFamily.Default,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
-                            color = PureWhite
-                        ),
-                        maxLines = 1
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Varsayılanlara Sıfırla",
+                    tint = PureWhite,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "Sıfırla",
+                    style = TextStyle(
+                        fontFamily = FontFamily.Default,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp,
+                        color = PureWhite
+                    ),
+                    maxLines = 1
+                )
             }
         }
 
@@ -187,7 +146,7 @@ internal fun WeatherSettingsContent(
         DeskClockAndTrackerLivePreviewBox(
             primaryColor = primaryColor,
             btStatus = btStatus,
-            previewForceBluetooth = previewForceBluetooth,
+            previewForceBluetooth = false,
             testTag = "weather_live_preview"
         )
 

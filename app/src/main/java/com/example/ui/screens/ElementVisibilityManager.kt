@@ -27,10 +27,10 @@ class CardAppearanceProfileState(
     initialDeskClockBackgroundTheme: String = "siyah",
     initialShowCardClock: Boolean = true,
     initialShowDeskClockSeconds: Boolean = true,
-    initialCardClockPosition: String = "orta",
+    initialCardClockPosition: String = "sol",
     initialCardClockScale: Float = 1.0f,
     initialShowCardSleepBar: Boolean = true,
-    initialSleepBarColorId: String = "turuncu",
+    initialSleepBarColorId: String = "#FDFF00",
     initialSleepBarCornerRadiusDp: Float = 16f,
     initialSleepBarHeightDp: Float = 56f,
     initialSleepBarWidthFraction: Float = 1.0f,
@@ -92,7 +92,6 @@ object ElementVisibilityManager {
     var showFontSizePill by mutableStateOf(true)
     var showAlignmentPill by mutableStateOf(true)
     var keepScreenOnDuringReading by mutableStateOf(false)
-    var showMiniCounter by mutableStateOf(false)
 
     // Kart Görünümü Öğeleri
     var showCustomCoverImages by mutableStateOf(true)
@@ -141,13 +140,13 @@ object ElementVisibilityManager {
     var showCardClock by mutableStateOf(true)
     var showDeskClockSeconds by mutableStateOf(true)
     var enableLandscapeDeskClock by mutableStateOf(true)
-    var cardClockPosition by mutableStateOf("orta")
+    var cardClockPosition by mutableStateOf("sol")
     var cardClockScale by mutableFloatStateOf(1.0f)
     var showCardSleepBar by mutableStateOf(true)
     var showSleepBarWeekly by mutableStateOf(true)
     var showSleepBarMonthly by mutableStateOf(true)
     var showSleepBarYearly by mutableStateOf(true)
-    var sleepBarColorId by mutableStateOf("turuncu")
+    var sleepBarColorId by mutableStateOf("#FDFF00")
     var sleepBarCornerRadiusDp by mutableFloatStateOf(16f)
     var sleepBarHeightDp by mutableFloatStateOf(56f)
     var sleepBarHeightWeeklyDp by mutableFloatStateOf(56f)
@@ -282,7 +281,6 @@ object ElementVisibilityManager {
         showFontSizePill = prefs.getBoolean("reader_show_font_size", true)
         showAlignmentPill = prefs.getBoolean("reader_show_alignment_pill", true)
         keepScreenOnDuringReading = prefs.getBoolean("reader_keep_screen_on", false)
-        showMiniCounter = prefs.getBoolean("reader_show_mini_counter", false)
 
         showCustomCoverImages = prefs.getBoolean("card_show_custom_cover_images", true)
         showCardTitle = prefs.getBoolean("card_show_title", true)
@@ -322,13 +320,13 @@ object ElementVisibilityManager {
         showCardClock = prefs.getBoolean("card_show_clock", true)
         showDeskClockSeconds = prefs.getBoolean("desk_clock_show_seconds", true)
         enableLandscapeDeskClock = prefs.getBoolean("enable_landscape_desk_clock", true)
-        cardClockPosition = prefs.getString("card_clock_position", "orta") ?: "orta"
+        cardClockPosition = prefs.getString("card_clock_position", "sol") ?: "sol"
         cardClockScale = prefs.getFloat("card_clock_scale", 1.0f).coerceIn(0.55f, 1.45f)
         showCardSleepBar = prefs.getBoolean("card_show_sleep_bar", true)
         showSleepBarWeekly = prefs.getBoolean("card_show_sleep_bar_weekly", true)
         showSleepBarMonthly = prefs.getBoolean("card_show_sleep_bar_monthly", true)
         showSleepBarYearly = prefs.getBoolean("card_show_sleep_bar_yearly", true)
-        sleepBarColorId = prefs.getString("sleep_bar_color_id", "turuncu") ?: "turuncu"
+        sleepBarColorId = prefs.getString("sleep_bar_color_id", "#FDFF00") ?: "#FDFF00"
         sleepBarCornerRadiusDp = prefs.getFloat("sleep_bar_corner_radius_dp", 16f).coerceIn(0f, 28f)
         sleepBarHeightDp = prefs.getFloat("sleep_bar_height_dp", 56f).coerceIn(28f, 72f)
         sleepBarHeightWeeklyDp = prefs.getFloat("sleep_bar_height_dp_weekly", 56f).coerceIn(28f, 72f)
@@ -451,11 +449,6 @@ object ElementVisibilityManager {
     fun updateKeepScreenOnDuringReading(context: Context, enabled: Boolean) {
         keepScreenOnDuringReading = enabled
         save(context, "reader_keep_screen_on", enabled)
-    }
-
-    fun updateShowMiniCounter(context: Context, visible: Boolean) {
-        showMiniCounter = visible
-        save(context, "reader_show_mini_counter", visible)
     }
 
     fun setCustomCoverImagesVisible(context: Context, visible: Boolean) {
@@ -976,10 +969,10 @@ object ElementVisibilityManager {
             profile.deskClockBackgroundTheme = "siyah"
             profile.showCardClock = true
             profile.showDeskClockSeconds = true
-            profile.cardClockPosition = "orta"
+            profile.cardClockPosition = "sol"
             profile.cardClockScale = 1.0f
             profile.showCardSleepBar = true
-            profile.sleepBarColorId = "turuncu"
+            profile.sleepBarColorId = "#FDFF00"
             profile.sleepBarCornerRadiusDp = 16f
             profile.sleepBarHeightDp = 56f
             profile.sleepBarWidthFraction = 1.0f

@@ -449,9 +449,7 @@ internal fun AttachReaderControllersBridge(
     effectiveArabicLineSpacingOffset: Int,
     textVerticalOffsetDp: Int,
     keepScreenOn: Boolean,
-    showMiniCounter: Boolean,
     onToggleKeepScreenOn: () -> Unit,
-    onToggleMiniCounter: () -> Unit,
     onSelectMode: (ReaderContentMode) -> Unit,
     onOpenCategory: () -> Unit,
     onOpenSearch: () -> Unit,
@@ -468,7 +466,6 @@ internal fun AttachReaderControllersBridge(
     val latestOpenCategory by rememberUpdatedState(onOpenCategory)
     val latestOpenSearch by rememberUpdatedState(onOpenSearch)
     val latestToggleKeepScreenOn by rememberUpdatedState(onToggleKeepScreenOn)
-    val latestToggleMiniCounter by rememberUpdatedState(onToggleMiniCounter)
     val latestChangeFontSize by rememberUpdatedState(onChangeFontSize)
     val latestResetFontSize by rememberUpdatedState(onResetFontSize)
     val latestChangeLetterSpacing by rememberUpdatedState(onChangeLetterSpacing)
@@ -501,8 +498,7 @@ internal fun AttachReaderControllersBridge(
         effectiveArabicLetterSpacingOffset,
         effectiveArabicLineSpacingOffset,
         textVerticalOffsetDp,
-        keepScreenOn,
-        showMiniCounter
+        keepScreenOn
     ) {
         if (!isEditMode && !isModalOverlayOpen) {
             com.example.ui.components.ActiveReaderToolsController.attach(
@@ -522,9 +518,7 @@ internal fun AttachReaderControllersBridge(
                 onResetVerticalOffset = { latestResetVerticalOffset() },
                 onOpenSearch = { latestOpenSearch() },
                 keepScreenOn = keepScreenOn,
-                showMiniCounter = showMiniCounter,
-                onToggleKeepScreenOn = { latestToggleKeepScreenOn() },
-                onToggleMiniCounter = { latestToggleMiniCounter() }
+                onToggleKeepScreenOn = { latestToggleKeepScreenOn() }
             )
         } else {
             com.example.ui.components.ActiveReaderToolsController.detach(zikirKey)
