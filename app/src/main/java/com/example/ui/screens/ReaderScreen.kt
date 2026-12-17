@@ -1304,7 +1304,7 @@ fun ReaderScreenCore(
             iconColorByScroll = iconColorByScroll,
             themeColor = themeColor,
             hasNotificationEnabled = currentNotification?.isEnabled == true,
-            showDeleteAction = ElementVisibilityManager.showDeleteButton || onDeleteZikir != null,
+            showDeleteAction = ElementVisibilityManager.showDeleteButton && onDeleteZikir != null,
             filterActive = filterActive,
             filterColor = ReadingFilterManager.filterColors[filterColorIndex],
             onSaveEdit = {

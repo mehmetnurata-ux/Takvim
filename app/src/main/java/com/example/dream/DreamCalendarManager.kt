@@ -261,22 +261,25 @@ object DreamCalendarManager {
         val monthCardsSeeded = prefs.getBoolean("monthly_day_cards_seeded_v2", false)
         val lastMonthYear = prefs.getInt("monthly_day_cards_year", -1)
         val notesTitlesMigrated = prefs.getBoolean("notes_pivot_titles_migrated_v1", false)
+        val resetToCustomNotes = prefs.getBoolean("records_reset_to_custom_notes_v1", false)
         var modified = false
 
-        if (!categoriesSeeded) {
-            if (recordsTarget.isEmpty()) {
-                turkishMonths.forEachIndexed { idx, month ->
-                    recordsTarget.add(
-                        com.example.ui.screens.CategoryItem(
-                            name = month,
-                            type = "records",
-                            innerTitle = "$month Notları",
-                            zikirs = buildMonthDayCards(idx + 1, year)
-                        )
-                    )
-                }
+        if (!resetToCustomNotes) {
+            if (recordsTarget.isNotEmpty()) {
+                recordsTarget.clear()
                 modified = true
             }
+            prefs.edit()
+                .putBoolean("records_reset_to_custom_notes_v1", true)
+                .putBoolean("default_calendar_categories_seeded_v1", true)
+                .putBoolean("monthly_day_cards_seeded_v2", true)
+                .putBoolean("notes_pivot_titles_migrated_v1", true)
+                .putInt("monthly_day_cards_year", year)
+                .apply()
+            return modified
+        }
+
+        if (!categoriesSeeded) {
             if (memorizationTarget.isEmpty()) {
                 memorizationTarget.add(
                     com.example.ui.screens.CategoryItem(

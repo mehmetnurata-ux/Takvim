@@ -231,11 +231,7 @@ fun SettingDetailScreen(
                             selectedCustomMode = recordsCardViewMode,
                             onCustomModeSelected = onRecordsCardViewModeChange,
                             selectedMemorizationMode = memorizationCardViewMode,
-                            onMemorizationModeSelected = onMemorizationCardViewModeChange,
-                            selectedFullCardStyle = fullCardStyle,
-                            onFullCardStyleChange = onFullCardStyleChange,
-                            isMixedColors = isMixedColors,
-                            selectedCardColorId = selectedCardColorId
+                            onMemorizationModeSelected = onMemorizationCardViewModeChange
                         )
                     }
                 }

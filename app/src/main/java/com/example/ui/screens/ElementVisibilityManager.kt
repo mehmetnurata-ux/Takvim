@@ -12,6 +12,51 @@ import com.example.data.preferences.AppPreferencesManager
 import com.example.ui.components.REFERENCE_PAGINATION_FONT_SIZE_PX
 import com.example.ui.components.ReaderContentMode
 
+enum class CardAppearanceTarget(
+    val key: String,
+    val label: String
+) {
+    ALL("all", "Hepsi"),
+    HOME("home", "Ana Sayfa"),
+    RECORDS("records", "Özel Notlar")
+}
+
+class CardAppearanceProfileState(
+    initialDeskClockStyle: String = "led_7_segment",
+    initialDeskClockTextColorId: String = "auto",
+    initialDeskClockBackgroundTheme: String = "siyah",
+    initialShowCardClock: Boolean = true,
+    initialShowDeskClockSeconds: Boolean = true,
+    initialCardClockPosition: String = "orta",
+    initialCardClockScale: Float = 1.0f,
+    initialShowCardSleepBar: Boolean = true,
+    initialSleepBarColorId: String = "turuncu",
+    initialSleepBarCornerRadiusDp: Float = 16f,
+    initialSleepBarHeightDp: Float = 56f,
+    initialSleepBarWidthFraction: Float = 1.0f,
+    initialSleepBarAlpha: Float = 1.0f,
+    initialShowSleepBarLabel: Boolean = true,
+    initialShowCardWeather: Boolean = true,
+    initialShowCardBluetooth: Boolean = true
+) {
+    var deskClockStyle by mutableStateOf(initialDeskClockStyle)
+    var deskClockTextColorId by mutableStateOf(initialDeskClockTextColorId)
+    var deskClockBackgroundTheme by mutableStateOf(initialDeskClockBackgroundTheme)
+    var showCardClock by mutableStateOf(initialShowCardClock)
+    var showDeskClockSeconds by mutableStateOf(initialShowDeskClockSeconds)
+    var cardClockPosition by mutableStateOf(initialCardClockPosition)
+    var cardClockScale by mutableFloatStateOf(initialCardClockScale)
+    var showCardSleepBar by mutableStateOf(initialShowCardSleepBar)
+    var sleepBarColorId by mutableStateOf(initialSleepBarColorId)
+    var sleepBarCornerRadiusDp by mutableFloatStateOf(initialSleepBarCornerRadiusDp)
+    var sleepBarHeightDp by mutableFloatStateOf(initialSleepBarHeightDp)
+    var sleepBarWidthFraction by mutableFloatStateOf(initialSleepBarWidthFraction)
+    var sleepBarAlpha by mutableFloatStateOf(initialSleepBarAlpha)
+    var showSleepBarLabel by mutableStateOf(initialShowSleepBarLabel)
+    var showCardWeather by mutableStateOf(initialShowCardWeather)
+    var showCardBluetooth by mutableStateOf(initialShowCardBluetooth)
+}
+
 object ElementVisibilityManager {
 
     // Okuma Sayfası Kaydırma ve Aralıkları Tüm Sayfalarda Uygulama (Global Mod)
@@ -96,7 +141,6 @@ object ElementVisibilityManager {
     var showCardClock by mutableStateOf(true)
     var showDeskClockSeconds by mutableStateOf(true)
     var enableLandscapeDeskClock by mutableStateOf(true)
-    var calendarHeaderStyle by mutableStateOf("klasik")
     var cardClockPosition by mutableStateOf("orta")
     var cardClockScale by mutableFloatStateOf(1.0f)
     var showCardSleepBar by mutableStateOf(true)
@@ -115,6 +159,16 @@ object ElementVisibilityManager {
     var showCardWeather by mutableStateOf(true)
     var showCardBluetooth by mutableStateOf(true)
     var homeCalendarMode by mutableStateOf(com.example.dream.HomeCalendarMode.DAILY)
+
+    val homeProfile = CardAppearanceProfileState()
+    val recordsProfile = CardAppearanceProfileState()
+
+    fun profileForTarget(target: CardAppearanceTarget): CardAppearanceProfileState = when (target) {
+        CardAppearanceTarget.ALL, CardAppearanceTarget.HOME -> homeProfile
+        CardAppearanceTarget.RECORDS -> recordsProfile
+    }
+
+    fun profileForCategoryType(categoryType: String): CardAppearanceProfileState = recordsProfile
 
     fun load(context: Context) {
         val prefs = AppPreferencesManager.prefs(context, AppPrefStore.MAIN)
@@ -268,7 +322,6 @@ object ElementVisibilityManager {
         showCardClock = prefs.getBoolean("card_show_clock", true)
         showDeskClockSeconds = prefs.getBoolean("desk_clock_show_seconds", true)
         enableLandscapeDeskClock = prefs.getBoolean("enable_landscape_desk_clock", true)
-        calendarHeaderStyle = prefs.getString("calendar_header_style", "klasik") ?: "klasik"
         cardClockPosition = prefs.getString("card_clock_position", "orta") ?: "orta"
         cardClockScale = prefs.getFloat("card_clock_scale", 1.0f).coerceIn(0.55f, 1.45f)
         showCardSleepBar = prefs.getBoolean("card_show_sleep_bar", true)
@@ -289,6 +342,65 @@ object ElementVisibilityManager {
         homeCalendarMode = com.example.dream.HomeCalendarMode.fromKey(
             prefs.getString("home_calendar_mode", com.example.dream.HomeCalendarMode.DAILY.key)
         )
+
+        syncHomeProfileFromFields()
+        loadSecondaryProfile(prefs, recordsProfile, prefix = "records_", fallback = homeProfile)
+    }
+
+    private fun syncHomeProfileFromFields() {
+        homeProfile.deskClockStyle = deskClockStyle
+        homeProfile.deskClockTextColorId = deskClockTextColorId
+        homeProfile.deskClockBackgroundTheme = deskClockBackgroundTheme
+        homeProfile.showCardClock = showCardClock
+        homeProfile.showDeskClockSeconds = showDeskClockSeconds
+        homeProfile.cardClockPosition = cardClockPosition
+        homeProfile.cardClockScale = cardClockScale
+        homeProfile.showCardSleepBar = showCardSleepBar
+        homeProfile.sleepBarColorId = sleepBarColorId
+        homeProfile.sleepBarCornerRadiusDp = sleepBarCornerRadiusDp
+        homeProfile.sleepBarHeightDp = sleepBarHeightDp
+        homeProfile.sleepBarWidthFraction = sleepBarWidthFraction
+        homeProfile.sleepBarAlpha = sleepBarAlpha
+        homeProfile.showSleepBarLabel = showSleepBarLabel
+        homeProfile.showCardWeather = showCardWeather
+        homeProfile.showCardBluetooth = showCardBluetooth
+    }
+
+    private fun loadSecondaryProfile(
+        prefs: android.content.SharedPreferences,
+        profile: CardAppearanceProfileState,
+        prefix: String,
+        fallback: CardAppearanceProfileState
+    ) {
+        profile.deskClockStyle = prefs.getString("${prefix}desk_clock_style", fallback.deskClockStyle) ?: fallback.deskClockStyle
+        profile.deskClockTextColorId = prefs.getString("${prefix}desk_clock_text_color_id", fallback.deskClockTextColorId) ?: fallback.deskClockTextColorId
+        profile.deskClockBackgroundTheme = prefs.getString("${prefix}desk_clock_background_theme", fallback.deskClockBackgroundTheme) ?: fallback.deskClockBackgroundTheme
+        profile.showCardClock = prefs.getBoolean("${prefix}card_show_clock", fallback.showCardClock)
+        profile.showDeskClockSeconds = prefs.getBoolean("${prefix}desk_clock_show_seconds", fallback.showDeskClockSeconds)
+        profile.cardClockPosition = prefs.getString("${prefix}card_clock_position", fallback.cardClockPosition) ?: fallback.cardClockPosition
+        profile.cardClockScale = prefs.getFloat("${prefix}card_clock_scale", fallback.cardClockScale).coerceIn(0.55f, 1.45f)
+        profile.showCardSleepBar = prefs.getBoolean("${prefix}card_show_sleep_bar", fallback.showCardSleepBar)
+        profile.sleepBarColorId = prefs.getString("${prefix}sleep_bar_color_id", fallback.sleepBarColorId) ?: fallback.sleepBarColorId
+        profile.sleepBarCornerRadiusDp = prefs.getFloat("${prefix}sleep_bar_corner_radius_dp", fallback.sleepBarCornerRadiusDp).coerceIn(0f, 28f)
+        profile.sleepBarHeightDp = prefs.getFloat("${prefix}sleep_bar_height_dp", fallback.sleepBarHeightDp).coerceIn(28f, 72f)
+        profile.sleepBarWidthFraction = prefs.getFloat("${prefix}sleep_bar_width_fraction", fallback.sleepBarWidthFraction).coerceIn(0.60f, 1.0f)
+        profile.sleepBarAlpha = prefs.getFloat("${prefix}sleep_bar_alpha", fallback.sleepBarAlpha).coerceIn(0.15f, 1.0f)
+        profile.showSleepBarLabel = prefs.getBoolean("${prefix}sleep_bar_show_label", fallback.showSleepBarLabel)
+        profile.showCardWeather = prefs.getBoolean("${prefix}card_show_weather", fallback.showCardWeather)
+        profile.showCardBluetooth = prefs.getBoolean("${prefix}card_show_bluetooth", fallback.showCardBluetooth)
+    }
+
+    private fun targetList(target: CardAppearanceTarget): List<CardAppearanceTarget> = when (target) {
+        CardAppearanceTarget.ALL -> listOf(
+            CardAppearanceTarget.HOME,
+            CardAppearanceTarget.RECORDS
+        )
+        else -> listOf(target)
+    }
+
+    private fun prefPrefixFor(target: CardAppearanceTarget): String = when (target) {
+        CardAppearanceTarget.ALL, CardAppearanceTarget.HOME -> ""
+        CardAppearanceTarget.RECORDS -> "records_"
     }
 
     fun setEditButtonVisible(context: Context, visible: Boolean) {
@@ -551,32 +663,74 @@ object ElementVisibilityManager {
         save(context, "enable_drag_and_drop", enabled)
     }
 
-    fun setDeskClockStyle(context: Context, style: String) {
-        deskClockStyle = style
-        AppPreferencesManager.prefs(context, AppPrefStore.MAIN)
-            .edit().putString("desk_clock_style", style).apply()
+    fun setDeskClockStyle(
+        context: Context,
+        style: String,
+        target: CardAppearanceTarget = CardAppearanceTarget.HOME
+    ) {
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
+        targetList(target).forEach { t ->
+            if (t == CardAppearanceTarget.HOME) deskClockStyle = style
+            profileForTarget(t).deskClockStyle = style
+            editor.putString("${prefPrefixFor(t)}desk_clock_style", style)
+        }
+        editor.apply()
     }
 
-    fun setDeskClockTextColorId(context: Context, colorId: String) {
-        deskClockTextColorId = colorId
-        AppPreferencesManager.prefs(context, AppPrefStore.MAIN)
-            .edit().putString("desk_clock_text_color_id", colorId).apply()
+    fun setDeskClockTextColorId(
+        context: Context,
+        colorId: String,
+        target: CardAppearanceTarget = CardAppearanceTarget.HOME
+    ) {
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
+        targetList(target).forEach { t ->
+            if (t == CardAppearanceTarget.HOME) deskClockTextColorId = colorId
+            profileForTarget(t).deskClockTextColorId = colorId
+            editor.putString("${prefPrefixFor(t)}desk_clock_text_color_id", colorId)
+        }
+        editor.apply()
     }
 
-    fun setDeskClockBackgroundTheme(context: Context, theme: String) {
-        deskClockBackgroundTheme = theme
-        AppPreferencesManager.prefs(context, AppPrefStore.MAIN)
-            .edit().putString("desk_clock_background_theme", theme).apply()
+    fun setDeskClockBackgroundTheme(
+        context: Context,
+        theme: String,
+        target: CardAppearanceTarget = CardAppearanceTarget.HOME
+    ) {
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
+        targetList(target).forEach { t ->
+            if (t == CardAppearanceTarget.HOME) deskClockBackgroundTheme = theme
+            profileForTarget(t).deskClockBackgroundTheme = theme
+            editor.putString("${prefPrefixFor(t)}desk_clock_background_theme", theme)
+        }
+        editor.apply()
     }
 
-    fun setCardClockVisible(context: Context, visible: Boolean) {
-        showCardClock = visible
-        save(context, "card_show_clock", visible)
+    fun setCardClockVisible(
+        context: Context,
+        visible: Boolean,
+        target: CardAppearanceTarget = CardAppearanceTarget.HOME
+    ) {
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
+        targetList(target).forEach { t ->
+            if (t == CardAppearanceTarget.HOME) showCardClock = visible
+            profileForTarget(t).showCardClock = visible
+            editor.putBoolean("${prefPrefixFor(t)}card_show_clock", visible)
+        }
+        editor.apply()
     }
 
-    fun setDeskClockSecondsVisible(context: Context, visible: Boolean) {
-        showDeskClockSeconds = visible
-        save(context, "desk_clock_show_seconds", visible)
+    fun setDeskClockSecondsVisible(
+        context: Context,
+        visible: Boolean,
+        target: CardAppearanceTarget = CardAppearanceTarget.HOME
+    ) {
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
+        targetList(target).forEach { t ->
+            if (t == CardAppearanceTarget.HOME) showDeskClockSeconds = visible
+            profileForTarget(t).showDeskClockSeconds = visible
+            editor.putBoolean("${prefPrefixFor(t)}desk_clock_show_seconds", visible)
+        }
+        editor.apply()
     }
 
     fun setLandscapeDeskClockEnabled(context: Context, enabled: Boolean) {
@@ -584,32 +738,53 @@ object ElementVisibilityManager {
         save(context, "enable_landscape_desk_clock", enabled)
     }
 
-    fun setCalendarHeaderStyle(context: Context, style: String) {
-        calendarHeaderStyle = style
-        AppPreferencesManager.prefs(context, AppPrefStore.MAIN)
-            .edit().putString("calendar_header_style", style).apply()
+    fun setCardClockPosition(
+        context: Context,
+        position: String,
+        target: CardAppearanceTarget = CardAppearanceTarget.HOME
+    ) {
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
+        targetList(target).forEach { t ->
+            if (t == CardAppearanceTarget.HOME) cardClockPosition = position
+            profileForTarget(t).cardClockPosition = position
+            editor.putString("${prefPrefixFor(t)}card_clock_position", position)
+        }
+        editor.apply()
     }
 
-    fun setCardClockPosition(context: Context, position: String) {
-        cardClockPosition = position
-        AppPreferencesManager.prefs(context, AppPrefStore.MAIN)
-            .edit().putString("card_clock_position", position).apply()
-    }
-
-    fun setCardClockScale(context: Context, scale: Float) {
+    fun setCardClockScale(
+        context: Context,
+        scale: Float,
+        target: CardAppearanceTarget = CardAppearanceTarget.HOME
+    ) {
         val clamped = scale.coerceIn(0.55f, 1.45f)
-        cardClockScale = clamped
-        AppPreferencesManager.prefs(context, AppPrefStore.MAIN)
-            .edit().putFloat("card_clock_scale", clamped).apply()
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
+        targetList(target).forEach { t ->
+            if (t == CardAppearanceTarget.HOME) cardClockScale = clamped
+            profileForTarget(t).cardClockScale = clamped
+            editor.putFloat("${prefPrefixFor(t)}card_clock_scale", clamped)
+        }
+        editor.apply()
     }
 
-    fun setCardSleepBarVisible(context: Context, visible: Boolean) {
-        showCardSleepBar = visible
-        save(context, "card_show_sleep_bar", visible)
+    fun setCardSleepBarVisible(
+        context: Context,
+        visible: Boolean,
+        target: CardAppearanceTarget = CardAppearanceTarget.HOME
+    ) {
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
+        targetList(target).forEach { t ->
+            if (t == CardAppearanceTarget.HOME) showCardSleepBar = visible
+            profileForTarget(t).showCardSleepBar = visible
+            editor.putBoolean("${prefPrefixFor(t)}card_show_sleep_bar", visible)
+        }
+        editor.apply()
     }
 
-    fun isSleepBarVisibleForMode(mode: com.example.dream.HomeCalendarMode): Boolean = when (mode) {
-        com.example.dream.HomeCalendarMode.DAILY -> showCardSleepBar
+    fun isSleepBarVisibleForMode(
+        mode: com.example.dream.HomeCalendarMode
+    ): Boolean = when (mode) {
+        com.example.dream.HomeCalendarMode.DAILY -> homeProfile.showCardSleepBar
         com.example.dream.HomeCalendarMode.WEEKLY -> showSleepBarWeekly
         com.example.dream.HomeCalendarMode.MONTHLY -> showSleepBarMonthly
         com.example.dream.HomeCalendarMode.YEARLY -> showSleepBarYearly
@@ -618,27 +793,40 @@ object ElementVisibilityManager {
     fun setSleepBarVisibleForMode(
         context: Context,
         mode: com.example.dream.HomeCalendarMode,
-        visible: Boolean
+        visible: Boolean,
+        target: CardAppearanceTarget = CardAppearanceTarget.HOME
     ) {
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
         when (mode) {
-            com.example.dream.HomeCalendarMode.DAILY -> setCardSleepBarVisible(context, visible)
+            com.example.dream.HomeCalendarMode.DAILY -> setCardSleepBarVisible(context, visible, target)
             com.example.dream.HomeCalendarMode.WEEKLY -> {
-                showSleepBarWeekly = visible
-                save(context, "card_show_sleep_bar_weekly", visible)
+                if (target == CardAppearanceTarget.ALL || target == CardAppearanceTarget.HOME) {
+                    showSleepBarWeekly = visible
+                    editor.putBoolean("card_show_sleep_bar_weekly", visible)
+                }
+                editor.apply()
             }
             com.example.dream.HomeCalendarMode.MONTHLY -> {
-                showSleepBarMonthly = visible
-                save(context, "card_show_sleep_bar_monthly", visible)
+                if (target == CardAppearanceTarget.ALL || target == CardAppearanceTarget.HOME) {
+                    showSleepBarMonthly = visible
+                    editor.putBoolean("card_show_sleep_bar_monthly", visible)
+                }
+                editor.apply()
             }
             com.example.dream.HomeCalendarMode.YEARLY -> {
-                showSleepBarYearly = visible
-                save(context, "card_show_sleep_bar_yearly", visible)
+                if (target == CardAppearanceTarget.ALL || target == CardAppearanceTarget.HOME) {
+                    showSleepBarYearly = visible
+                    editor.putBoolean("card_show_sleep_bar_yearly", visible)
+                }
+                editor.apply()
             }
         }
     }
 
-    fun sleepBarHeightForMode(mode: com.example.dream.HomeCalendarMode): Float = when (mode) {
-        com.example.dream.HomeCalendarMode.DAILY -> sleepBarHeightDp
+    fun sleepBarHeightForMode(
+        mode: com.example.dream.HomeCalendarMode
+    ): Float = when (mode) {
+        com.example.dream.HomeCalendarMode.DAILY -> homeProfile.sleepBarHeightDp
         com.example.dream.HomeCalendarMode.WEEKLY -> sleepBarHeightWeeklyDp
         com.example.dream.HomeCalendarMode.MONTHLY -> sleepBarHeightMonthlyDp
         com.example.dream.HomeCalendarMode.YEARLY -> sleepBarHeightYearlyDp
@@ -647,143 +835,250 @@ object ElementVisibilityManager {
     fun setSleepBarHeightForMode(
         context: Context,
         mode: com.example.dream.HomeCalendarMode,
-        heightDp: Float
+        heightDp: Float,
+        target: CardAppearanceTarget = CardAppearanceTarget.HOME
     ) {
         val clamped = heightDp.coerceIn(28f, 72f)
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
         when (mode) {
-            com.example.dream.HomeCalendarMode.DAILY -> setSleepBarHeightDp(context, clamped)
+            com.example.dream.HomeCalendarMode.DAILY -> setSleepBarHeightDp(context, clamped, target)
             com.example.dream.HomeCalendarMode.WEEKLY -> {
-                sleepBarHeightWeeklyDp = clamped
-                AppPreferencesManager.prefs(context, AppPrefStore.MAIN)
-                    .edit().putFloat("sleep_bar_height_dp_weekly", clamped).apply()
+                if (target == CardAppearanceTarget.ALL || target == CardAppearanceTarget.HOME) {
+                    sleepBarHeightWeeklyDp = clamped
+                    editor.putFloat("sleep_bar_height_dp_weekly", clamped)
+                }
+                if (target == CardAppearanceTarget.ALL) {
+                    setSleepBarHeightDp(context, clamped, CardAppearanceTarget.RECORDS)
+                }
+                editor.apply()
             }
             com.example.dream.HomeCalendarMode.MONTHLY -> {
-                sleepBarHeightMonthlyDp = clamped
-                AppPreferencesManager.prefs(context, AppPrefStore.MAIN)
-                    .edit().putFloat("sleep_bar_height_dp_monthly", clamped).apply()
+                if (target == CardAppearanceTarget.ALL || target == CardAppearanceTarget.HOME) {
+                    sleepBarHeightMonthlyDp = clamped
+                    editor.putFloat("sleep_bar_height_dp_monthly", clamped)
+                }
+                if (target == CardAppearanceTarget.ALL) {
+                    setSleepBarHeightDp(context, clamped, CardAppearanceTarget.RECORDS)
+                }
+                editor.apply()
             }
             com.example.dream.HomeCalendarMode.YEARLY -> {
-                sleepBarHeightYearlyDp = clamped
-                AppPreferencesManager.prefs(context, AppPrefStore.MAIN)
-                    .edit().putFloat("sleep_bar_height_dp_yearly", clamped).apply()
+                if (target == CardAppearanceTarget.ALL || target == CardAppearanceTarget.HOME) {
+                    sleepBarHeightYearlyDp = clamped
+                    editor.putFloat("sleep_bar_height_dp_yearly", clamped)
+                }
+                if (target == CardAppearanceTarget.ALL) {
+                    setSleepBarHeightDp(context, clamped, CardAppearanceTarget.RECORDS)
+                }
+                editor.apply()
             }
         }
     }
 
-    fun setSleepBarColorId(context: Context, colorId: String) {
-        sleepBarColorId = colorId
-        AppPreferencesManager.prefs(context, AppPrefStore.MAIN)
-            .edit().putString("sleep_bar_color_id", colorId).apply()
+    fun setSleepBarColorId(
+        context: Context,
+        colorId: String,
+        target: CardAppearanceTarget = CardAppearanceTarget.HOME
+    ) {
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
+        targetList(target).forEach { t ->
+            if (t == CardAppearanceTarget.HOME) sleepBarColorId = colorId
+            profileForTarget(t).sleepBarColorId = colorId
+            editor.putString("${prefPrefixFor(t)}sleep_bar_color_id", colorId)
+        }
+        editor.apply()
     }
 
-    fun setSleepBarCornerRadiusDp(context: Context, radiusDp: Float) {
+    fun setSleepBarCornerRadiusDp(
+        context: Context,
+        radiusDp: Float,
+        target: CardAppearanceTarget = CardAppearanceTarget.HOME
+    ) {
         val clamped = radiusDp.coerceIn(0f, 28f)
-        sleepBarCornerRadiusDp = clamped
-        AppPreferencesManager.prefs(context, AppPrefStore.MAIN)
-            .edit().putFloat("sleep_bar_corner_radius_dp", clamped).apply()
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
+        targetList(target).forEach { t ->
+            if (t == CardAppearanceTarget.HOME) sleepBarCornerRadiusDp = clamped
+            profileForTarget(t).sleepBarCornerRadiusDp = clamped
+            editor.putFloat("${prefPrefixFor(t)}sleep_bar_corner_radius_dp", clamped)
+        }
+        editor.apply()
     }
 
-    fun setSleepBarHeightDp(context: Context, heightDp: Float) {
+    fun setSleepBarHeightDp(
+        context: Context,
+        heightDp: Float,
+        target: CardAppearanceTarget = CardAppearanceTarget.HOME
+    ) {
         val clamped = heightDp.coerceIn(28f, 72f)
-        sleepBarHeightDp = clamped
-        AppPreferencesManager.prefs(context, AppPrefStore.MAIN)
-            .edit().putFloat("sleep_bar_height_dp", clamped).apply()
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
+        targetList(target).forEach { t ->
+            if (t == CardAppearanceTarget.HOME) sleepBarHeightDp = clamped
+            profileForTarget(t).sleepBarHeightDp = clamped
+            editor.putFloat("${prefPrefixFor(t)}sleep_bar_height_dp", clamped)
+        }
+        editor.apply()
     }
 
-    fun setSleepBarWidthFraction(context: Context, widthFraction: Float) {
+    fun setSleepBarWidthFraction(
+        context: Context,
+        widthFraction: Float,
+        target: CardAppearanceTarget = CardAppearanceTarget.HOME
+    ) {
         val clamped = widthFraction.coerceIn(0.60f, 1.0f)
-        sleepBarWidthFraction = clamped
-        AppPreferencesManager.prefs(context, AppPrefStore.MAIN)
-            .edit().putFloat("sleep_bar_width_fraction", clamped).apply()
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
+        targetList(target).forEach { t ->
+            if (t == CardAppearanceTarget.HOME) sleepBarWidthFraction = clamped
+            profileForTarget(t).sleepBarWidthFraction = clamped
+            editor.putFloat("${prefPrefixFor(t)}sleep_bar_width_fraction", clamped)
+        }
+        editor.apply()
     }
 
-    fun setSleepBarAlpha(context: Context, alpha: Float) {
+    fun setSleepBarAlpha(
+        context: Context,
+        alpha: Float,
+        target: CardAppearanceTarget = CardAppearanceTarget.HOME
+    ) {
         val clamped = alpha.coerceIn(0.15f, 1.0f)
-        sleepBarAlpha = clamped
-        AppPreferencesManager.prefs(context, AppPrefStore.MAIN)
-            .edit().putFloat("sleep_bar_alpha", clamped).apply()
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
+        targetList(target).forEach { t ->
+            if (t == CardAppearanceTarget.HOME) sleepBarAlpha = clamped
+            profileForTarget(t).sleepBarAlpha = clamped
+            editor.putFloat("${prefPrefixFor(t)}sleep_bar_alpha", clamped)
+        }
+        editor.apply()
     }
 
-    fun setSleepBarLabelVisible(context: Context, visible: Boolean) {
-        showSleepBarLabel = visible
-        save(context, "sleep_bar_show_label", visible)
+    fun setSleepBarLabelVisible(
+        context: Context,
+        visible: Boolean,
+        target: CardAppearanceTarget = CardAppearanceTarget.HOME
+    ) {
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
+        targetList(target).forEach { t ->
+            if (t == CardAppearanceTarget.HOME) showSleepBarLabel = visible
+            profileForTarget(t).showSleepBarLabel = visible
+            editor.putBoolean("${prefPrefixFor(t)}sleep_bar_show_label", visible)
+        }
+        editor.apply()
     }
 
-    fun resetDeskClockAndSleepBarDefaults(context: Context) {
-        deskClockStyle = "led_7_segment"
-        deskClockTextColorId = "auto"
-        deskClockBackgroundTheme = "siyah"
-        showCardClock = true
-        showDeskClockSeconds = true
-        enableLandscapeDeskClock = true
-        cardClockPosition = "orta"
-        cardClockScale = 1.0f
-        showCardSleepBar = true
-        showSleepBarWeekly = true
-        showSleepBarMonthly = true
-        showSleepBarYearly = true
-        sleepBarColorId = "turuncu"
-        sleepBarCornerRadiusDp = 16f
-        sleepBarHeightDp = 56f
-        sleepBarHeightWeeklyDp = 56f
-        sleepBarHeightMonthlyDp = 36f
-        sleepBarHeightYearlyDp = 36f
-        sleepBarWidthFraction = 1.0f
-        sleepBarAlpha = 1.0f
-        showSleepBarLabel = true
-        showCardWeather = true
-        showCardBluetooth = true
-        AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
-            .putString("desk_clock_style", deskClockStyle)
-            .putString("desk_clock_text_color_id", deskClockTextColorId)
-            .putString("desk_clock_background_theme", deskClockBackgroundTheme)
-            .putBoolean("card_show_clock", showCardClock)
-            .putBoolean("desk_clock_show_seconds", showDeskClockSeconds)
-            .putBoolean("enable_landscape_desk_clock", enableLandscapeDeskClock)
-            .putString("card_clock_position", cardClockPosition)
-            .putFloat("card_clock_scale", cardClockScale)
-            .putBoolean("card_show_sleep_bar", showCardSleepBar)
-            .putBoolean("card_show_sleep_bar_weekly", showSleepBarWeekly)
-            .putBoolean("card_show_sleep_bar_monthly", showSleepBarMonthly)
-            .putBoolean("card_show_sleep_bar_yearly", showSleepBarYearly)
-            .putString("sleep_bar_color_id", sleepBarColorId)
-            .putFloat("sleep_bar_corner_radius_dp", sleepBarCornerRadiusDp)
-            .putFloat("sleep_bar_height_dp", sleepBarHeightDp)
-            .putFloat("sleep_bar_height_dp_weekly", sleepBarHeightWeeklyDp)
-            .putFloat("sleep_bar_height_dp_monthly", sleepBarHeightMonthlyDp)
-            .putFloat("sleep_bar_height_dp_yearly", sleepBarHeightYearlyDp)
-            .putFloat("sleep_bar_width_fraction", sleepBarWidthFraction)
-            .putFloat("sleep_bar_alpha", sleepBarAlpha)
-            .putBoolean("sleep_bar_show_label", showSleepBarLabel)
-            .putBoolean("card_show_weather", showCardWeather)
-            .putBoolean("card_show_bluetooth", showCardBluetooth)
-            .apply()
+    fun resetDeskClockAndSleepBarDefaults(
+        context: Context,
+        target: CardAppearanceTarget = CardAppearanceTarget.ALL
+    ) {
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
+        targetList(target).forEach { t ->
+            val prefix = prefPrefixFor(t)
+            val profile = profileForTarget(t)
+            profile.deskClockStyle = "led_7_segment"
+            profile.deskClockTextColorId = "auto"
+            profile.deskClockBackgroundTheme = "siyah"
+            profile.showCardClock = true
+            profile.showDeskClockSeconds = true
+            profile.cardClockPosition = "orta"
+            profile.cardClockScale = 1.0f
+            profile.showCardSleepBar = true
+            profile.sleepBarColorId = "turuncu"
+            profile.sleepBarCornerRadiusDp = 16f
+            profile.sleepBarHeightDp = 56f
+            profile.sleepBarWidthFraction = 1.0f
+            profile.sleepBarAlpha = 1.0f
+            profile.showSleepBarLabel = true
+            profile.showCardWeather = true
+            profile.showCardBluetooth = true
+
+            editor
+                .putString("${prefix}desk_clock_style", profile.deskClockStyle)
+                .putString("${prefix}desk_clock_text_color_id", profile.deskClockTextColorId)
+                .putString("${prefix}desk_clock_background_theme", profile.deskClockBackgroundTheme)
+                .putBoolean("${prefix}card_show_clock", profile.showCardClock)
+                .putBoolean("${prefix}desk_clock_show_seconds", profile.showDeskClockSeconds)
+                .putString("${prefix}card_clock_position", profile.cardClockPosition)
+                .putFloat("${prefix}card_clock_scale", profile.cardClockScale)
+                .putBoolean("${prefix}card_show_sleep_bar", profile.showCardSleepBar)
+                .putString("${prefix}sleep_bar_color_id", profile.sleepBarColorId)
+                .putFloat("${prefix}sleep_bar_corner_radius_dp", profile.sleepBarCornerRadiusDp)
+                .putFloat("${prefix}sleep_bar_height_dp", profile.sleepBarHeightDp)
+                .putFloat("${prefix}sleep_bar_width_fraction", profile.sleepBarWidthFraction)
+                .putFloat("${prefix}sleep_bar_alpha", profile.sleepBarAlpha)
+                .putBoolean("${prefix}sleep_bar_show_label", profile.showSleepBarLabel)
+                .putBoolean("${prefix}card_show_weather", profile.showCardWeather)
+                .putBoolean("${prefix}card_show_bluetooth", profile.showCardBluetooth)
+
+            if (t == CardAppearanceTarget.HOME) {
+                deskClockStyle = profile.deskClockStyle
+                deskClockTextColorId = profile.deskClockTextColorId
+                deskClockBackgroundTheme = profile.deskClockBackgroundTheme
+                showCardClock = profile.showCardClock
+                showDeskClockSeconds = profile.showDeskClockSeconds
+                enableLandscapeDeskClock = true
+                cardClockPosition = profile.cardClockPosition
+                cardClockScale = profile.cardClockScale
+                showCardSleepBar = profile.showCardSleepBar
+                showSleepBarWeekly = true
+                showSleepBarMonthly = true
+                showSleepBarYearly = true
+                sleepBarColorId = profile.sleepBarColorId
+                sleepBarCornerRadiusDp = profile.sleepBarCornerRadiusDp
+                sleepBarHeightDp = profile.sleepBarHeightDp
+                sleepBarHeightWeeklyDp = 56f
+                sleepBarHeightMonthlyDp = 36f
+                sleepBarHeightYearlyDp = 36f
+                sleepBarWidthFraction = profile.sleepBarWidthFraction
+                sleepBarAlpha = profile.sleepBarAlpha
+                showSleepBarLabel = profile.showSleepBarLabel
+                showCardWeather = profile.showCardWeather
+                showCardBluetooth = profile.showCardBluetooth
+
+                editor
+                    .putBoolean("enable_landscape_desk_clock", true)
+                    .putBoolean("card_show_sleep_bar_weekly", true)
+                    .putBoolean("card_show_sleep_bar_monthly", true)
+                    .putBoolean("card_show_sleep_bar_yearly", true)
+                    .putFloat("sleep_bar_height_dp_weekly", 56f)
+                    .putFloat("sleep_bar_height_dp_monthly", 36f)
+                    .putFloat("sleep_bar_height_dp_yearly", 36f)
+            }
+        }
+        editor.apply()
     }
 
     fun resetWeatherDefaults(context: Context) {
-        showCardWeather = true
-        AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
-            .putBoolean("card_show_weather", showCardWeather)
-            .apply()
+        setCardWeatherVisible(context, true, CardAppearanceTarget.ALL)
     }
 
     fun resetSensorsAndWeatherDefaults(context: Context) {
-        showCardWeather = true
-        showCardBluetooth = true
-        AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
-            .putBoolean("card_show_weather", showCardWeather)
-            .putBoolean("card_show_bluetooth", showCardBluetooth)
-            .apply()
+        setCardWeatherVisible(context, true, CardAppearanceTarget.ALL)
+        setCardBluetoothVisible(context, true, CardAppearanceTarget.ALL)
     }
 
-    fun setCardWeatherVisible(context: Context, visible: Boolean) {
-        showCardWeather = visible
-        save(context, "card_show_weather", visible)
+    fun setCardWeatherVisible(
+        context: Context,
+        visible: Boolean,
+        target: CardAppearanceTarget = CardAppearanceTarget.ALL
+    ) {
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
+        targetList(target).forEach { t ->
+            if (t == CardAppearanceTarget.HOME) showCardWeather = visible
+            profileForTarget(t).showCardWeather = visible
+            editor.putBoolean("${prefPrefixFor(t)}card_show_weather", visible)
+        }
+        editor.apply()
     }
 
-    fun setCardBluetoothVisible(context: Context, visible: Boolean) {
-        showCardBluetooth = visible
-        save(context, "card_show_bluetooth", visible)
+    fun setCardBluetoothVisible(
+        context: Context,
+        visible: Boolean,
+        target: CardAppearanceTarget = CardAppearanceTarget.HOME
+    ) {
+        val editor = AppPreferencesManager.prefs(context, AppPrefStore.MAIN).edit()
+        targetList(target).forEach { t ->
+            if (t == CardAppearanceTarget.HOME) showCardBluetooth = visible
+            profileForTarget(t).showCardBluetooth = visible
+            editor.putBoolean("${prefPrefixFor(t)}card_show_bluetooth", visible)
+        }
+        editor.apply()
     }
 
     fun setApplyTextSpacingGlobally(context: Context, enabled: Boolean) {

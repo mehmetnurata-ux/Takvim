@@ -219,7 +219,7 @@ class MainActivity : ComponentActivity() {
             var homeCardViewMode by rememberSaveable { mutableStateOf(prefs.getString("homeCardViewMode", "full") ?: "full") }
             var recordsCardViewMode by rememberSaveable { mutableStateOf(prefs.getString("recordsCardViewMode", "full") ?: "full") }
             var memorizationCardViewMode by rememberSaveable { mutableStateOf(prefs.getString("memorizationCardViewMode", "full") ?: "full") }
-            var fullCardStyle by rememberSaveable { mutableStateOf(prefs.getString("fullCardStyle", "style_1") ?: "style_1") }
+            var fullCardStyle by rememberSaveable { mutableStateOf("style_1") }
             var appTitle by rememberSaveable {
                 val savedTitle = prefs.getString("appTitle", "Takvim & Not")
                 val resolvedTitle = if (savedTitle.isNullOrBlank() || savedTitle == "Şablon" || savedTitle == "Rüya Rehberim") "Takvim & Not" else savedTitle
@@ -472,6 +472,11 @@ fun MainApp(
     onIntentHandled: () -> Unit = {}
 ) {
     var currentDestination by rememberSaveable { mutableStateOf(AppDestination.HOME) }
+    LaunchedEffect(currentDestination) {
+        if (currentDestination == AppDestination.MEMORIZATION) {
+            currentDestination = AppDestination.RECORDS
+        }
+    }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var debouncedSearchQuery by rememberSaveable { mutableStateOf("") }
     var filteredHomeCards by remember { mutableStateOf(ZikirDataStore.getAllCardNumbers()) }
@@ -578,7 +583,6 @@ fun MainApp(
     }
     val home169ListState = rememberLazyListState()
     val recordsCategoryListState = rememberLazyListState()
-    val memorizationCategoryListState = rememberLazyListState()
     val statsListState = rememberLazyListState()
     val hatimListState = rememberLazyListState()
     val settingsListState = rememberLazyListState()
@@ -802,14 +806,18 @@ fun MainApp(
     var isCanvasSearchBarOpen by rememberSaveable { mutableStateOf(false) }
     val isHomeCanvasMode = effectiveHomeCardViewMode == "canvas"
 
-    LaunchedEffect(isHomeCanvasMode) {
-        if (!isHomeCanvasMode && isCanvasSearchBarOpen) {
+    LaunchedEffect(isHomeCanvasMode, currentDestination) {
+        if ((!isHomeCanvasMode || currentDestination != AppDestination.HOME) && isCanvasSearchBarOpen) {
             isCanvasSearchBarOpen = false
         }
     }
 
     LaunchedEffect(shouldFocusSearch, currentDestination, isSubPageOpen, isCanvasSearchBarOpen, isHomeCanvasMode) {
-        if (shouldFocusSearch && !isSubPageOpen && currentDestination != AppDestination.SETTINGS && (!isHomeCanvasMode || currentDestination != AppDestination.HOME || isCanvasSearchBarOpen)) {
+        if (shouldFocusSearch &&
+            !isSubPageOpen &&
+            currentDestination != AppDestination.SETTINGS &&
+            (!isHomeCanvasMode || currentDestination != AppDestination.HOME || isCanvasSearchBarOpen)
+        ) {
             try {
                 searchFocusRequester.requestFocus()
                 keyboardController?.show()
@@ -873,7 +881,11 @@ fun MainApp(
         }
         else -> null
     }
-    val sideMenuItems = remember(activeCardNumber, activeHomeCalendarMode, ZikirDataStore.zikirDataMap.size) {
+    val sideMenuItems = remember(
+        activeCardNumber,
+        activeHomeCalendarMode,
+        ZikirDataStore.zikirDataMap.size
+    ) {
         DelailulQuickAccessCatalog.buildSideMenuItems(
             activeCardNumber = activeCardNumber,
             activeCalendarMode = activeHomeCalendarMode
@@ -1628,7 +1640,7 @@ fun MainApp(
                                 else -> {
                                     CategoryListScreen(
                                         categoryType = "records",
-                                        headingTitle = "Aylık Notlar kategorileri",
+                                        headingTitle = "Özel Notlar kategorileri",
                                         themeColor = currentThemeColor,
                                         cardColorId = selectedCardColorId,
                                         isMixedColors = isMixedColors,
@@ -1640,115 +1652,6 @@ fun MainApp(
                                             selectedCategoryItem = category
                                         },
                                         onAddCategoryClick = { isAddingCategoryForType = "records" },
-                                        onScrollStateChange = { isOtherScreenScrolling = it }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    AppDestination.MEMORIZATION -> {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            when {
-                                isAddingZikir && selectedCategoryItem != null -> {
-                                    androidx.compose.runtime.CompositionLocalProvider(
-                                        com.example.ui.theme.LocalTurkishFontFamily provides baseTurkishFont
-                                    ) {
-                                        EditZikirScreen(
-                                            themeColor = currentThemeColor,
-                                            onSaveZikir = { zikir ->
-                                                val catId = selectedCategoryItem!!.id
-                                                CategoryDataStore.addZikirToCategory("memorization", catId, zikir)
-                                                selectedCategoryItem = CategoryDataStore.findCategoryById("memorization", catId)
-                                                isAddingZikir = false
-                                            },
-                                            onBack = { isAddingZikir = false }
-                                        )
-                                    }
-                                }
-                                selectedCategoryItem != null -> {
-                                    androidx.compose.runtime.CompositionLocalProvider(
-                                        com.example.ui.theme.LocalTurkishFontFamily provides baseTurkishFont
-                                    ) {
-                                        CategoryDetailScreen(
-                                            category = selectedCategoryItem!!,
-                                            categoryType = "memorization",
-                                            themeColor = currentThemeColor,
-                                            cardColorId = selectedCardColorId,
-                                            isMixedColors = isMixedColors,
-                                            cardViewMode = memorizationCardViewMode,
-                                            fullCardStyle = fullCardStyle,
-                                            searchQuery = searchQuery,
-                                            bottomOverlayPadding = bottomNavOverlayHeight,
-                                            scrollToTopTrigger = recordsDetailScrollToTopTrigger,
-                                            shouldFocusSearch = shouldFocusSearch,
-                                            onSearchFocused = { shouldFocusSearch = false },
-                                            onAddZikirClick = { isAddingZikir = true },
-                                            onZikirClick = { zikir ->
-                                                readerTransitionLanding = 0
-                                                readerOpenModeOverrideKey = null
-                                                readerOpenPageOverride = -1
-                                                readerOpenBookmark = false
-                                                readerOpenNonce++
-                                                selectedCustomZikir = zikir
-                                            },
-                                            onZikirResumeClick = { zikir, progress ->
-                                                readerTransitionLanding = 0
-                                                readerOpenModeOverrideKey = progress.mode.storageKey
-                                                readerOpenPageOverride = progress.currentPage
-                                                readerOpenBookmark = true
-                                                readerOpenNonce++
-                                                selectedCustomZikir = zikir
-                                            },
-                                            onCoreEsmaClick = { cardNumber ->
-                                                readerTransitionLanding = 0
-                                                readerOpenModeOverrideKey = null
-                                                readerOpenPageOverride = -1
-                                                readerOpenBookmark = false
-                                                readerOpenNonce++
-                                                selectedCardForReader = cardNumber
-                                            },
-                                            onCategoryUpdated = { updated -> selectedCategoryItem = updated },
-                                            onCategoryDeleted = {
-                                                selectedCategoryItem?.let { CategoryNavigationStore.clearSelectedSubCategory(it.id) }
-                                                selectedCategoryItem = null
-                                            },
-                                            onBack = {
-                                                selectedCategoryItem?.let { CategoryNavigationStore.clearSelectedSubCategory(it.id) }
-                                                selectedCategoryItem = null
-                                            },
-                                            onScrollStateChange = { isOtherScreenScrolling = it },
-                                            onFullTuvalActiveChange = { isCategoryDetailFullTuval = it },
-                                            onFullTuvalBackdropColorChange = { categoryDetailBackdropColor = it }
-                                        )
-                                    }
-                                }
-                                isAddingCategoryForType == "memorization" -> {
-                                    androidx.compose.runtime.CompositionLocalProvider(
-                                        com.example.ui.theme.LocalTurkishFontFamily provides baseTurkishFont
-                                    ) {
-                                        AddCategoryScreen(
-                                            categoryType = "memorization",
-                                            themeColor = currentThemeColor,
-                                            onCategorySaved = { isAddingCategoryForType = null },
-                                            onBack = { isAddingCategoryForType = null }
-                                        )
-                                    }
-                                }
-                                else -> {
-                                    CategoryListScreen(
-                                        categoryType = "memorization",
-                                        headingTitle = "Özel Notlarım kategorileri",
-                                        themeColor = currentThemeColor,
-                                        cardColorId = selectedCardColorId,
-                                        isMixedColors = isMixedColors,
-                                        cardViewMode = memorizationCardViewMode,
-                                        searchQuery = searchQuery,
-                                        listState = memorizationCategoryListState,
-                                        onCategoryClick = { category ->
-                                            CategoryNavigationStore.clearSelectedSubCategory(category.id)
-                                            selectedCategoryItem = category
-                                        },
-                                        onAddCategoryClick = { isAddingCategoryForType = "memorization" },
                                         onScrollStateChange = { isOtherScreenScrolling = it }
                                     )
                                 }
@@ -1963,30 +1866,6 @@ fun MainApp(
                                         recordsCategoryListState.animateScrollToItem(0)
                                     } catch (e: Exception) {
                                         recordsCategoryListState.scrollToItem(0)
-                                    }
-                                    isOtherScreenScrolling = false
-                                }
-                            }
-                            AppDestination.MEMORIZATION -> {
-                                if (searchQuery.isNotBlank()) {
-                                    searchQuery = ""
-                                    keyboardController?.hide()
-                                    focusManager.clearFocus()
-                                }
-                                val wasInsideSubPage = selectedCategoryItem != null || selectedCustomZikir != null || isAddingZikir || isAddingCategoryForType != null
-                                CategoryNavigationStore.clearAllSelectedSubCategories()
-                                selectedCategoryItem = null
-                                selectedCustomZikir = null
-                                isAddingZikir = false
-                                isAddingCategoryForType = null
-                                coroutineScope.launch {
-                                    try {
-                                        if (!wasInsideSubPage && memorizationCategoryListState.firstVisibleItemIndex > 6) {
-                                            memorizationCategoryListState.scrollToItem(3)
-                                        }
-                                        memorizationCategoryListState.animateScrollToItem(0)
-                                    } catch (e: Exception) {
-                                        memorizationCategoryListState.scrollToItem(0)
                                     }
                                     isOtherScreenScrolling = false
                                 }

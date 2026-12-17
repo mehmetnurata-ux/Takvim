@@ -23,8 +23,8 @@ enum class AppDestination(
         testTag = "nav_home"
     ),
     RECORDS(
-        title = "Aylık Notlar",
-        label = "Aylar",
+        title = "Özel Notlar",
+        label = "Özel Notlar",
         icon = Icons.Filled.Bookmark,
         testTag = "nav_records"
     ),

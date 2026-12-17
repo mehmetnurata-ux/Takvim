@@ -99,40 +99,31 @@ class DreamCalendarAndStatsTest {
     }
 
     @Test
-    fun defaultCategories_seed12MonthsWithDayCardsAndOzelGunler_andAllowTransferToEzberler() {
+    fun recordsTab_resetsLegacyMonthsAndAllowsCreatingCustomNotes() {
         DreamCalendarManager.ensureYearCardsInitialized(2026)
-        val recordsList = mutableListOf<CategoryItem>()
+        val recordsList = mutableListOf(
+            CategoryItem(name = "Ocak", type = "records"),
+            CategoryItem(name = "Şubat", type = "records")
+        )
         val memList = mutableListOf<CategoryItem>()
 
-        val seeded = DreamCalendarManager.seedDefaultCategoriesInto(context, recordsList, memList, 2026)
-        assertTrue(seeded)
-        assertEquals(12, recordsList.size)
-        assertEquals(listOf("Ocak", "Şubat", "Mart"), recordsList.take(3).map { it.name })
-        assertEquals("Aralık", recordsList.last().name)
-        assertEquals(31, recordsList[0].zikirs.size) // Ocak
-        assertEquals(28, recordsList[1].zikirs.size) // Şubat 2026
-        assertEquals(31, recordsList[11].zikirs.size) // Aralık
-        assertEquals(365, recordsList.sumOf { it.zikirs.size })
-        assertEquals("01", recordsList[1].zikirs.first().customNumber)
-        assertTrue(recordsList[11].zikirs.any { it.id == "core_esma_348" })
+        val reset = DreamCalendarManager.seedDefaultCategoriesInto(context, recordsList, memList, 2026)
+        assertTrue(reset)
+        assertTrue(recordsList.isEmpty())
 
-        assertEquals(1, memList.size)
-        assertEquals("Özel Günler", memList.first().name)
-
-        CategoryDataStore.recordsCategories.addAll(recordsList)
-        CategoryDataStore.memorizationCategories.addAll(memList)
+        val customCategory = CategoryItem(name = "Özel Notlarım", type = "records")
+        CategoryDataStore.recordsCategories.add(customCategory)
 
         val specialDay = CustomZikir(
-            id = "core_esma_348",
+            id = "custom_note_1",
             title = "14 Aralık · Pazar",
-            userNote = "Özel rüya kaydı: sigara"
+            userNote = "Özel not kaydı"
         )
-        val ozelGunlerCat = CategoryDataStore.memorizationCategories.first()
-        val added = CategoryDataStore.toggleZikirInCategory("memorization", ozelGunlerCat.id, specialDay)
+        val added = CategoryDataStore.toggleZikirInCategory("records", customCategory.id, specialDay)
         assertTrue(added)
 
         val containing = CategoryDataStore.getContainingCategoryIds(specialDay.id, specialDay.title)
-        assertTrue(containing.contains(ozelGunlerCat.id))
+        assertTrue(containing.contains(customCategory.id))
     }
 
     @Test
@@ -178,7 +169,7 @@ class DreamCalendarAndStatsTest {
     }
 
     @Test
-    fun bottomNav_displaysEzberlerAndStatsAlongsideHomeRecordsSearchSettings() {
+    fun bottomNav_displaysOzelNotlarAndStatsAlongsideHomeSearchSettings() {
         context.getSharedPreferences("app_main_prefs", Context.MODE_PRIVATE).edit().clear().commit()
         ElementVisibilityManager.load(context)
 
@@ -195,7 +186,7 @@ class DreamCalendarAndStatsTest {
 
         composeTestRule.onNodeWithTag("nav_home").assertIsDisplayed()
         composeTestRule.onNodeWithTag("nav_records").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("nav_memorization").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("nav_memorization").assertDoesNotExist()
         composeTestRule.onNodeWithTag("nav_stats").assertIsDisplayed()
         composeTestRule.onNodeWithTag("nav_search").assertIsDisplayed()
         composeTestRule.onNodeWithTag("nav_settings").assertIsDisplayed()

@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,9 +60,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.AppSwitch
-import com.example.ui.components.ArabicSeparatorManager
-import com.example.ui.components.CalendarHeaderMiniPreview
-import com.example.ui.components.CalendarHeaderStyle
 import com.example.ui.components.ZeroPaddingOutlinedTextField
 import com.example.ui.theme.FontOption
 import com.example.ui.theme.OnSurfaceLight
@@ -230,11 +226,7 @@ internal fun PageCardAppearanceContent(
     selectedCustomMode: String,
     onCustomModeSelected: (String) -> Unit,
     selectedMemorizationMode: String = selectedCustomMode,
-    onMemorizationModeSelected: (String) -> Unit = onCustomModeSelected,
-    selectedFullCardStyle: String,
-    onFullCardStyleChange: (String) -> Unit,
-    isMixedColors: Boolean,
-    selectedCardColorId: String
+    onMemorizationModeSelected: (String) -> Unit = onCustomModeSelected
 ) {
     val context = LocalContext.current
 
@@ -372,16 +364,6 @@ internal fun PageCardAppearanceContent(
             },
             { modifier ->
                 VisibilityToggleCard(
-                    title = "Arapça Yazı",
-                    icon = Icons.Default.Language,
-                    isSelected = ElementVisibilityManager.showFullArabicText,
-                    onToggle = { ElementVisibilityManager.setFullArabicTextVisible(context, !ElementVisibilityManager.showFullArabicText) },
-                    primaryColor = primaryColor,
-                    modifier = modifier
-                )
-            },
-            { modifier ->
-                VisibilityToggleCard(
                     title = "Tr Anlamı",
                     icon = Icons.Default.Translate,
                     isSelected = ElementVisibilityManager.showFullTurkishMeaning,
@@ -490,50 +472,6 @@ internal fun PageCardAppearanceContent(
                     }
                 }
             }
-        }
-
-        Column(modifier = Modifier.padding(bottom = 24.dp)) {
-            Text(
-                text = "Arapça Metin Ayırıcı Stili",
-                style = TextStyle(
-                    fontFamily = FontFamily.Default,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = OnSurfaceLight
-                ),
-                modifier = Modifier
-                    .padding(bottom = 12.dp)
-                    .testTag("subheading_arabic_separator_style")
-            )
-            ArabicSeparatorStyleSelector(
-                selectedStyle = ArabicSeparatorManager.separatorStyle,
-                onStyleChange = { style ->
-                    ArabicSeparatorManager.setStyle(context, style)
-                },
-                primaryColor = primaryColor
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = "Ayırıcı Boyutu",
-                style = TextStyle(
-                    fontFamily = FontFamily.Default,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = OnSurfaceLight
-                ),
-                modifier = Modifier
-                    .padding(bottom = 12.dp)
-                    .testTag("subheading_arabic_separator_size")
-            )
-            ArabicSeparatorSizeSelector(
-                selectedSize = ArabicSeparatorManager.separatorSize,
-                onSizeChange = { size ->
-                    ArabicSeparatorManager.setSize(context, size)
-                },
-                primaryColor = primaryColor
-            )
         }
 
         Column(modifier = Modifier.padding(bottom = 24.dp)) {
@@ -665,7 +603,7 @@ internal fun PageCardAppearanceContent(
 
             Column {
                 Text(
-                    text = "Aylık Notlar",
+                    text = "Özel Notlar",
                     style = TextStyle(
                         fontFamily = FontFamily.Default,
                         fontWeight = FontWeight.Bold,
@@ -681,103 +619,6 @@ internal fun PageCardAppearanceContent(
                     onModeChange = onCustomModeSelected,
                     primaryColor = primaryColor,
                     tagPrefix = "custom_card"
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {
-                                ElementVisibilityManager.setRecordsFabVisible(context, !ElementVisibilityManager.showRecordsFab)
-                            }
-                        )
-                        .padding(vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Not Ekleme Düğmesini Göster",
-                        style = TextStyle(
-                            fontFamily = FontFamily.Default,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 15.sp,
-                            color = OnSurfaceLight
-                        )
-                    )
-                    AppSwitch(
-                        checked = ElementVisibilityManager.showRecordsFab,
-                        onCheckedChange = { checked ->
-                            ElementVisibilityManager.setRecordsFabVisible(context, checked)
-                        },
-                        activeColor = primaryColor,
-                        modifier = Modifier.testTag("records_fab_visibility_switch")
-                    )
-                }
-            }
-
-            Column {
-                Text(
-                    text = "Özel Notlarım",
-                    style = TextStyle(
-                        fontFamily = FontFamily.Default,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        color = OnSurfaceLight
-                    ),
-                    modifier = Modifier
-                        .padding(bottom = 8.dp)
-                        .testTag("subheading_memorization_card_view_mode")
-                )
-                CardModeSelectorRow(
-                    selectedMode = selectedMemorizationMode,
-                    onModeChange = onMemorizationModeSelected,
-                    primaryColor = primaryColor,
-                    tagPrefix = "memorization_card"
-                )
-            }
-
-            Column {
-                Text(
-                    text = "Tam Kart Görünüm Stili",
-                    style = TextStyle(
-                        fontFamily = FontFamily.Default,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        color = OnSurfaceLight
-                    ),
-                    modifier = Modifier
-                        .padding(bottom = 8.dp)
-                        .testTag("subheading_full_card_style")
-                )
-                FullCardStyleSelectorRow(
-                    selectedStyle = selectedFullCardStyle,
-                    onStyleChange = onFullCardStyleChange,
-                    primaryColor = primaryColor,
-                    tagPrefix = "full_card_style"
-                )
-            }
-
-            Column {
-                Text(
-                    text = "Ana Sayfa Takvim Modu",
-                    style = TextStyle(
-                        fontFamily = FontFamily.Default,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        color = OnSurfaceLight
-                    ),
-                    modifier = Modifier
-                        .padding(bottom = 8.dp)
-                        .testTag("subheading_calendar_header_style")
-                )
-                CalendarHeaderStyleSelectorGrid(
-                    selectedStyleId = ElementVisibilityManager.calendarHeaderStyle,
-                    onStyleChange = { styleId ->
-                        ElementVisibilityManager.setCalendarHeaderStyle(context, styleId)
-                    },
-                    primaryColor = primaryColor
                 )
             }
 
@@ -882,52 +723,3 @@ private fun VisibilityToggleCard(
     }
 }
 
-@Composable
-private fun CalendarHeaderStyleSelectorGrid(
-    selectedStyleId: String,
-    onStyleChange: (String) -> Unit,
-    primaryColor: Color
-) {
-    val styles = CalendarHeaderStyle.entries
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        styles.forEach { calStyle ->
-            val isSelected = selectedStyleId == calStyle.id
-            val borderColor = if (isSelected) primaryColor else Color(0xFFE2E8F0)
-            val bgColor = if (isSelected) primaryColor.copy(alpha = 0.08f) else PureWhite
-            val itemShape = RoundedCornerShape(8.dp)
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(itemShape)
-                    .background(bgColor)
-                    .border(if (isSelected) 1.5.dp else 1.dp, borderColor, itemShape)
-                    .clickable { onStyleChange(calStyle.id) }
-                    .padding(horizontal = 6.dp, vertical = 8.dp)
-                    .testTag("calendar_header_style_${calStyle.id}"),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                CalendarHeaderMiniPreview(
-                    style = calStyle,
-                    primaryColor = primaryColor,
-                    isSelected = isSelected
-                )
-                Text(
-                    text = calStyle.label,
-                    style = TextStyle(
-                        fontFamily = FontFamily.Default,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isSelected) primaryColor else OnSurfaceLight
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}

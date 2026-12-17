@@ -603,7 +603,9 @@ fun CardSignatureTrackerBar(
             ) {
                 val voiceSelected = activeMode == TrackerBarMode.VOICE
                 val sleepSelected = activeMode == TrackerBarMode.SLEEP
-                val pillShape = RoundedCornerShape(9.dp)
+                val normalizedCornerRatio = cornerRadiusDp.coerceIn(0f, 28f) / 28f
+                val maxPillCornerDp = if (compact) 13f else 16f
+                val pillShape = RoundedCornerShape((normalizedCornerRatio * maxPillCornerDp).dp)
 
                 // 1. Sesli Not Kutucuğu
                 Box(

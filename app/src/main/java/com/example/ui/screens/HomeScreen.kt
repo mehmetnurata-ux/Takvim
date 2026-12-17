@@ -397,11 +397,12 @@ fun HomeScreen(
         WeatherRepository.refreshIfNeeded(homeCtx)
     }
 
-    val activeClockStyle = DeskClockStyle.fromId(ElementVisibilityManager.deskClockStyle)
-    val showCardClock = ElementVisibilityManager.showCardClock
-    val showClockSeconds = ElementVisibilityManager.showDeskClockSeconds
-    val cardClockPosition = ElementVisibilityManager.cardClockPosition
-    val cardClockScale = ElementVisibilityManager.cardClockScale.coerceIn(0.55f, 1.45f)
+    val homeProfile = ElementVisibilityManager.homeProfile
+    val activeClockStyle = DeskClockStyle.fromId(homeProfile.deskClockStyle)
+    val showCardClock = homeProfile.showCardClock
+    val showClockSeconds = homeProfile.showDeskClockSeconds
+    val cardClockPosition = homeProfile.cardClockPosition
+    val cardClockScale = homeProfile.cardClockScale.coerceIn(0.55f, 1.45f)
     val isBottomRightClock = showCardClock && cardClockPosition == "sag_alt"
     val isTopSlotClock = showCardClock && !isBottomRightClock
     val cardClockAlignment = when (cardClockPosition) {
@@ -412,18 +413,18 @@ fun HomeScreen(
     val topClockMaxHeight = ((if (isLandscape) 42f else 54f) * cardClockScale).coerceIn(24f, 84f).dp
     val bottomRightClockMaxHeight = ((if (isLandscape) 34f else 44f) * cardClockScale).coerceIn(22f, 64f).dp
     val showCardSleepBar = ElementVisibilityManager.isSleepBarVisibleForMode(calendarMode)
-    val sleepBarColor = SleepSessionManager.resolveBarColor(ElementVisibilityManager.sleepBarColorId, themeColor)
-    val sleepBarCornerRadiusDp = ElementVisibilityManager.sleepBarCornerRadiusDp
+    val sleepBarColor = SleepSessionManager.resolveBarColor(homeProfile.sleepBarColorId, themeColor)
+    val sleepBarCornerRadiusDp = homeProfile.sleepBarCornerRadiusDp
     val sleepBarHeightDp = ElementVisibilityManager.sleepBarHeightForMode(calendarMode)
-    val sleepBarWidthFraction = ElementVisibilityManager.sleepBarWidthFraction
-    val sleepBarAlpha = ElementVisibilityManager.sleepBarAlpha
-    val showSleepBarLabel = ElementVisibilityManager.showSleepBarLabel
-    val showCardWeather = ElementVisibilityManager.showCardWeather
-    val showCardBluetooth = ElementVisibilityManager.showCardBluetooth
+    val sleepBarWidthFraction = homeProfile.sleepBarWidthFraction
+    val sleepBarAlpha = homeProfile.sleepBarAlpha
+    val showSleepBarLabel = homeProfile.showSleepBarLabel
+    val showCardWeather = homeProfile.showCardWeather
+    val showCardBluetooth = homeProfile.showCardBluetooth
     val weatherSnapshot = WeatherRepository.snapshot
     val shouldTickClock = showCardClock && activeCardViewMode != "16_9" && calendarMode == HomeCalendarMode.DAILY
-    val cardClockColor = remember(ElementVisibilityManager.deskClockTextColorId) {
-        ClockColorPalettes.resolveColorOrNull(ElementVisibilityManager.deskClockTextColorId) ?: Color.White
+    val cardClockColor = remember(homeProfile.deskClockTextColorId) {
+        ClockColorPalettes.resolveColorOrNull(homeProfile.deskClockTextColorId) ?: Color.White
     }
     var liveClockText by remember(showClockSeconds) {
         val pattern = if (showClockSeconds) "HH:mm:ss" else "HH:mm"

@@ -142,7 +142,6 @@ fun CategoryPlacementScreen(
         activeZikir.id,
         activeZikir.title,
         CategoryDataStore.recordsCategories.size,
-        CategoryDataStore.memorizationCategories.size,
         isAddingCategory
     ) {
         mutableStateOf(CategoryDataStore.getContainingCategoryIds(activeZikir.id, activeZikir.title))
@@ -155,14 +154,7 @@ fun CategoryPlacementScreen(
         collectPlacementCategories(CategoryDataStore.recordsCategories)
     }
 
-    val memorizationCategories = remember(
-        CategoryDataStore.memorizationCategories.toList(),
-        isAddingCategory
-    ) {
-        collectPlacementCategories(CategoryDataStore.memorizationCategories)
-    }
-
-    val activeCategories = if (selectedTab == "memorization") memorizationCategories else recordCategories
+    val activeCategories = recordCategories
 
     val hatimHizbInfo = remember(data.cardNumber) {
         if (ZikirDataStore.CORE_CARD_COUNT > 0) {
@@ -255,7 +247,7 @@ fun CategoryPlacementScreen(
 
             HorizontalDivider(thickness = 0.5.dp, color = Color.Black.copy(alpha = 0.08f))
 
-            // --- KAYITLARIM / EZBERLERİM TAB SWITCHER ---
+            // --- ÖZEL NOTLAR BAŞLIK ŞERİDİ ---
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -263,14 +255,9 @@ fun CategoryPlacementScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val isRecordsSelected = selectedTab == "records"
                 Surface(
-                    onClick = {
-                        AppHaptics.performClick(view, haptic)
-                        selectedTab = "records"
-                    },
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isRecordsSelected) themeColor else Color(0xFFF1F5F9),
+                    color = themeColor,
                     modifier = Modifier
                         .weight(1f)
                         .height(42.dp)
@@ -284,56 +271,17 @@ fun CategoryPlacementScreen(
                         Icon(
                             imageVector = Icons.Default.Bookmark,
                             contentDescription = null,
-                            tint = if (isRecordsSelected) PureWhite else Color(0xFF475569),
+                            tint = PureWhite,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Aylık Notlar (${recordCategories.size})",
+                            text = "Özel Notlar (${recordCategories.size})",
                             style = TextStyle(
                                 fontFamily = FontFamily.Default,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isRecordsSelected) PureWhite else Color(0xFF334155)
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                val isMemSelected = selectedTab == "memorization"
-                Surface(
-                    onClick = {
-                        AppHaptics.performClick(view, haptic)
-                        selectedTab = "memorization"
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isMemSelected) themeColor else Color(0xFFF1F5F9),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(42.dp)
-                        .testTag("category_placement_tab_memorization")
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            tint = if (isMemSelected) PureWhite else Color(0xFF475569),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Özel Notlar (${memorizationCategories.size})",
-                            style = TextStyle(
-                                fontFamily = FontFamily.Default,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isMemSelected) PureWhite else Color(0xFF334155)
+                                color = PureWhite
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -409,13 +357,13 @@ fun CategoryPlacementScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Icon(
-                                        imageVector = if (selectedTab == "memorization") Icons.Default.AutoAwesome else Icons.Default.Bookmark,
+                                        imageVector = Icons.Default.Bookmark,
                                         contentDescription = null,
                                         tint = themeColor.copy(alpha = 0.7f),
                                         modifier = Modifier.size(32.dp)
                                     )
                                     Text(
-                                        text = if (selectedTab == "memorization") "Henüz özel not kategorisi yok" else "Henüz aylık not kategorisi yok",
+                                        text = "Henüz özel not kategorisi yok",
                                         style = TextStyle(
                                             fontFamily = FontFamily.Default,
                                             fontSize = 15.sp,
@@ -425,11 +373,7 @@ fun CategoryPlacementScreen(
                                         textAlign = TextAlign.Center
                                     )
                                     Text(
-                                        text = if (selectedTab == "memorization") {
-                                            "Özel günleri ve not kayıtlarını aktarmak için aşağıdan yeni bir Özel Notlar kategorisi oluşturabilirsiniz."
-                                        } else {
-                                            "Aşağıdaki \"Yeni Kategori Oluştur\" düğmesinden Aylık Notlar altına yeni kategori ekleyebilirsiniz."
-                                        },
+                                        text = "Aşağıdaki \"Yeni Kategori Oluştur\" düğmesinden Özel Notlar altına yeni kategori ekleyebilirsiniz.",
                                         style = TextStyle(
                                             fontFamily = FontFamily.Default,
                                             fontSize = 13.sp,

@@ -386,3 +386,74 @@
   - Üstteki `Masaüstü Saati`, `Takip Barı`, `Stil`, `Renk` sekmeleri `Stil` ve `Renk` ikonları kaldırılarak tek yatay satırda (`40.dp`, ince ayraçlı, yan yana orantılı genişliklerde) birleştirildi.
   - **Takip Barı > Stil** içindeki 5 bölüm düğmesi (`Kartta Bar`, `Köşe Kavisi`, `Bar Boyutu`, `Opaklık`, `Seçenekler`) sağa-sola kaydırma olmadan tek satıra sığacak şekilde eşit `weight(1f)` + kompakt punto ile düzenlendi.
   - **Masaüstü Saati > Stil** altındaki 5 başlık da (`Saat Stili`, `Konum`, `Boyut`, `Zemin`, `Seçenekler`, `desk_clock_style_section_tabs`) aynı şekilde sağa-sola kaymasız tek satır `40.dp` sekme düğmelerine dönüştürüldü.
+
+## 41. Masaüstü Saati Önizleme Altı Sekmelerin İki Satıra Bölünmesi
+- `app/src/main/java/com/example/ui/screens/DeskClockSettingsSection.kt`:
+  - Önizleme altındaki tek satırlı 4 düğme iki satıra ayrıldı: üst satırda yan yana eşit genişlikte **Masaüstü Saati** ve **Takip Barı** (`desk_clock_main_tabs`), hemen altındaki satırda ise yan yana eşit genişlikte **Stil** ve **Renk** (`desk_clock_sub_tabs`, `40.dp` yükseklik, `13.sp`) konumlandırıldı.
+
+## 42. Hepsi / Ana Sayfa / Aylık Notlar / Özel Günler Bağımsız Görünüm Profilleri
+- `app/src/main/java/com/example/ui/screens/ElementVisibilityManager.kt`:
+  - `CardAppearanceTarget` (`ALL("all", "Hepsi")`, `HOME("home", "Ana Sayfa")`, `RECORDS("records", "Aylık Notlar")`, `MEMORIZATION("memorization", "Özel Günler")`) ve her sayfa için bağımsız durum tutan `CardAppearanceProfileState` (`homeProfile`, `recordsProfile`, `memorizationProfile`, `profileForTarget(...)`, `profileForCategoryType(...)`) eklendi.
+  - `records_` ve `memorization_` ön ekli kalıcı `SharedPreferences` kayıtları eklendi (ilk yüklemede özel kayıt yoksa `homeProfile` değerlerinden devralır); `Hepsi` hedefiyle yapılan değişiklikler ve `Sıfırla` işlemi tüm profillere veya seçili hedefe göre uygulanır.
+- `app/src/main/java/com/example/ui/screens/HomeScreen.kt`:
+  - Ana sayfa kartları doğrudan `ElementVisibilityManager.homeProfile` alanlarından beslenecek şekilde bağlandı.
+- `app/src/main/java/com/example/ui/screens/CategoryDetailScreen.kt`:
+  - `Aylık Notlar` (`categoryType == "records"`) ve `Özel Günler` (`categoryType == "memorization"`) tam/tuval kartlarına (`style_1` ve `style_2`) `profileForCategoryType(categoryType)` profiline bağlı `SleepStatusHeaderPanel` ve sağ alt `DeskClockDisplay` entegre edildi.
+- `app/src/main/java/com/example/ui/screens/DeskClockSettingsSection.kt`:
+  - Canlı önizleme kutusunun hemen altına sırasıyla **1.** `Masaüstü Saati | Takip Barı`, **2.** `Hepsi | Ana Sayfa | Aylık Notlar | Özel Günler` (`desk_clock_target_tabs`), **3.** `Stil | Renk` satırları yerleştirildi; canlı önizleme, `Sıfırla`, tüm Masaüstü Saati / Takip Barı stil-renk-konum-boyut-opaklık ayarları seçili hedefe göre çalışır hale getirildi.
+  - **Takip Barı > Stil** içinde **Kartta Takip Barı** bölümü (Hepsi ve Ana Sayfa'da başlık + 4 takvim modu düğmesi, Aylık Notlar ve Özel Günler'de aç/kapa anahtarı) `Köşe Kavisi | Bar Boyutu | Opaklık | Seçenekler` düğme şeridinin üstüne alındı.
+
+## 43. Widget Stüdyosunda Saat ve Miladi Takvim Düğmelerinin Üste Alınması
+- `app/src/main/java/com/example/ui/screens/WidgetSettingsContent.kt`:
+  - **Saat | Miladi Takvim** hedef widget seçici düğmeleri, `Mod | Şekil | Boyut | Görünüm | Renk` yatay sekme şeridinin üstüne (canlı önizleme + `Ana Ekrana Ekle` bloğunun hemen altına) taşındı.
+
+## 44. Sayfa ve Kart Görünümü — Kullanılmayan Ana Sayfa Takvim Modu Grubunun Kaldırılması
+- `app/src/main/java/com/example/ui/screens/SettingFontsAndPageSection.kt`, `SettingDetailScreen.kt` & `ElementVisibilityManager.kt`:
+  - Uygulama içinde hiçbir ekrandan okunmayan eski **Ana Sayfa Takvim Modu** (`Klasik | Ay Işığı | Minimal`, `calendarHeaderStyle`, `CalendarHeaderStyleSelectorGrid`) ayar grubu ve kullanılmayan `isMixedColors`/`selectedCardColorId` parametreleri kaldırıldı.
+
+## 45. Sayfa ve Kart Görünümü — Arapça Ayırıcı/Yazı Temizliği & Okuma Sayfası Sil Anahtarı Düzeltmesi
+- `app/src/main/java/com/example/ui/screens/SettingFontsAndPageSection.kt`:
+  - **Full Kart Görünümü** gridinden **Arapça Yazı** düğmesi (`ElementVisibilityManager.showFullArabicText`) ve **Arapça Metin Ayırıcı Stili / Ayırıcı Boyutu** (`ArabicSeparatorStyleSelector`, `ArabicSeparatorSizeSelector`) ayar grubu kaldırıldı.
+- `app/src/main/java/com/example/ui/screens/CategoryDetailScreen.kt` & `UnifiedSearchResultsScreen.kt`:
+  - Aylık Notlar ve Özel Günler tam kartlarında (`style_1`, `style_2`) ve arama sonuçlarındaki özel not tam kartlarında (`CustomZikirResult`) sabit Besmele gösterimi kaldırıldı.
+- `app/src/main/java/com/example/ui/screens/ReaderScreen.kt`:
+  - `showDeleteAction` koşulu `ElementVisibilityManager.showDeleteButton && onDeleteZikir != null` olarak düzeltildi; böylece **Okuma Sayfası > Sil** anahtarı kapatıldığında silme ikonu gerçekten gizlenir (hem `ReaderScreen` hem `CustomZikirReaderScreen` senkron çalışır).
+
+## 46. Sayfa ve Kart Görünümü — Tam Kart Görünüm Stili (Görünüm 1 / 2) Düğmelerinin Kaldırılması
+- `app/src/main/java/com/example/ui/screens/SettingFontsAndPageSection.kt`, `SettingDetailScreen.kt`, `SettingAppearanceSection.kt` & `MainActivity.kt`:
+  - **Sayfa ve Kart Görünümü** ekranından **Tam Kart Görünüm Stili** (`Görünüm 1` | `Görünüm 2`, `FullCardStyleSelectorRow`) başlığı ve iki düğmesi kaldırıldı; kullanılmayan `FullCardStyleSelectorRow` bileşeni temizlendi ve uygulama varsayılan `style_1` (Görünüm 1) düzeniyle sabitlendi.
+
+## 47. Sesli Not ve Uyku Düğmelerinin Köşe Kavisinin Bar ile Eşzamanlı Orantılanması
+- `app/src/main/java/com/example/ui/components/SleepStatusHeaderPanel.kt`:
+  - `CardSignatureTrackerBar` sağ üstündeki **Sesli Not** ve **Uyku** düğmelerinin (`pillShape`) sabit `9.dp` köşe kavisi kaldırılarak barın `cornerRadiusDp` (`0f..28f`) ayarıyla eşzamanlı ve orantılı (`0.dp` Kare → `~4.6.dp` Hafif → `~9.1.dp` Yuvarlak → `16.dp` Kapsül) güncellenmesi sağlandı.
+
+## 48. Aylık Notlar'ın Ana Sayfa İle Birebir Takvim Görünümüne Alınması ve Akıllı Yan Menü
+- `app/src/main/java/com/example/ui/screens/ElementVisibilityManager.kt`:
+  - `recordsCalendarMode` (`records_calendar_mode`, varsayılan `MONTHLY`, asla `YEARLY` olmaz) ile **Aylık Notlar** sayfası için **Günlük | Haftalık | Aylık** bağımsız mod kalıcılığı eklendi.
+  - `recordsShowSleepBarWeekly`, `recordsShowSleepBarMonthly`, `recordsSleepBarHeightWeeklyDp`, `recordsSleepBarHeightMonthlyDp` alanları ve `CardAppearanceTarget` destekli `isSleepBarVisibleForMode`, `setSleepBarVisibleForMode`, `sleepBarHeightForMode`, `setSleepBarHeightForMode`, `resetDeskClockAndSleepBarDefaults` güncellemeleri yapıldı.
+- `app/src/main/java/com/example/ui/screens/HomeScreen.kt`:
+  - `appearanceTarget: CardAppearanceTarget = CardAppearanceTarget.HOME` parametresi eklendi; böylece `HomeScreen`, `Ana Sayfa` (`HOME`) ve `Aylık Notlar` (`RECORDS`) için ilgili profili (`profileForTarget`) ve mod bazlı takip barı görünürlüğü / yüksekliğini kullanır.
+- `app/src/main/java/com/example/ui/quickaccess/DelailulQuickAccessCatalog.kt`:
+  - `buildSideMenuItems` fonksiyonuna `includeYearly: Boolean = true` parametresi eklendi; `false` olduğunda yan menüden **Yıllık** seçeneği otomatik gizlenir.
+- `app/src/main/java/com/example/ui/screens/SettingFontsAndPageSection.kt`:
+  - `Aylık Notlar` bölümünden artık kullanılmayan `"Not Ekleme Düğmesini Göster"` (`records_fab_visibility_switch`) satırı kaldırıldı.
+- `app/src/main/java/com/example/ui/screens/DeskClockSettingsSection.kt`:
+  - **Takip Barı > Aylık Notlar** sekmesi altında canlı önizleme, **Kartta Takip Barı** görünürlük düğmeleri ve **Bar Boyutu** ayarları `Günlük | Haftalık | Aylık` 3 modlu hale getirildi (`HOME`/`ALL` 4 mod, `RECORDS` 3 mod, `MEMORIZATION` tek anahtar).
+- `app/src/main/java/com/example/MainActivity.kt`:
+  - `AppDestination.RECORDS` ana ekranı ay klasörleri (`CategoryListScreen`) yerine `HomeScreen(..., appearanceTarget = CardAppearanceTarget.RECORDS)` ile birebir Ana Sayfa görünümüne alındı.
+  - `FloatingSideMenu`, bulunduğu sayfayı (`isSideMenuRecordsContext`) algılayarak **Ana Sayfa**'da `Günlük | Haftalık | Aylık | Yıllık`, **Aylık Notlar**'da ise yalnızca `Günlük | Haftalık | Aylık` gösterip sayfadan çıkmadan yalnızca ilgili sayfanın modunu değiştirir.
+
+## 49. İkinci Sekmenin Tamamen Sıfırlanarak "Özel Notlar"a Dönüştürülmesi ve Alt Bar Tekilleştirme
+- `app/src/main/java/com/example/ui/navigation/NavigationItem.kt`, `AppBottomNavigationBar.kt`, `NavBarSettingsSection.kt` & `DelailulQuickAccessCatalog.kt`:
+  - Alt gezinme çubuğundaki ikinci **Özel Notlar** ikonu (`AppDestination.MEMORIZATION`) hem navigasyon barından hem de **Ayarlar > Navigasyon Barı** öğe şeridinden kaldırıldı.
+  - Eski **Aylık Notlar** sekmesi (`AppDestination.RECORDS`) ve hızlı erişim öğesi (`qa_records`) **Özel Notlar** adıyla güncellendi (`Bookmark` ikonu korundu).
+  - `DelailulQuickAccessCatalog.buildSideMenuItems` her zaman **Ana Sayfa**'nın 4 takvim modunu (`Günlük | Haftalık | Aylık | Yıllık`) sunacak şekilde sadeleştirildi.
+- `app/src/main/java/com/example/dream/DreamCalendarManager.kt`:
+  - `seedDefaultCategoriesInto` içine tek seferlik `"records_reset_to_custom_notes_v1"` sıfırlama kuralı eklendi; mevcut ve yeni kurulumlarda eski `Ocak..Aralık` aylık klasörleri temizlenir ve artık otomatik aylık kategori oluşturulmaz.
+- `app/src/main/java/com/example/ui/screens/ElementVisibilityManager.kt`, `HomeScreen.kt`, `DeskClockSettingsSection.kt`, `SettingFontsAndPageSection.kt` & `CategoryPlacementScreen.kt`:
+  - `CardAppearanceTarget` 3 hedefe (`Hepsi | Ana Sayfa | Özel Notlar`) indirildi; `recordsCalendarMode`, `memorizationProfile` ve gereksiz mod alanları temizlendi.
+  - **Sayfa ve Kart Görünümü** ve **Kategori Ekle / Taşı** (`CategoryPlacementScreen`) ekranları tek **Özel Notlar** (`"records"`) yapısına göre sadeleştirildi.
+- `app/src/main/java/com/example/MainActivity.kt`, `CategoryDetailScreen.kt`, `UnifiedSearchResultsScreen.kt`, `BackupRestoreManager.kt` & `DreamCalendarAndStatsTest.kt`:
+  - `AppDestination.RECORDS` içindeki geçici takvim görünümü kaldırılarak doğrudan temiz **Özel Notlar** kategori ekranı (`CategoryListScreen(categoryType = "records", headingTitle = "Özel Notlar kategorileri")`) bağlandı; kaydedilmiş eski `MEMORIZATION` durumu varsa otomatik olarak `RECORDS`'a yönlendirilir.
+  - Yedekleme özeti, arama rozeti ve kategori detay yedek başlıklarındaki `"Aylık Notlar"` / `"Özel Notlarım"` metinleri **Özel Notlar** olarak eşitlendi.
+

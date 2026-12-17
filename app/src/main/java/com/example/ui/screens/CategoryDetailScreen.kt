@@ -120,19 +120,29 @@ import com.example.ui.components.AppTopBar
 import com.example.ui.components.ArabicSeparatorManager
 import com.example.ui.components.CardEditorialVerticalAccent
 import com.example.ui.components.CardGlassHorizontalDivider
+import com.example.ui.components.DeskClockDisplay
+import com.example.ui.components.DeskClockStyle
 import com.example.ui.components.ReaderProgressSnapshot
+import com.example.ui.components.SleepStatusHeaderPanel
 import com.example.ui.components.loadReaderProgressSnapshot
 import com.example.ui.components.readerProgressRevision
 import com.example.ui.theme.CardCounterOrange
 import com.example.ui.theme.LocalActualTurkishFontFamily
 import com.example.ui.theme.LocalArabicFontFamily
 import com.example.ui.theme.LocalTurkishFontFamily
+import com.example.util.ClockColorPalettes
 import com.example.util.SearchEngine
+import com.example.util.SleepSessionManager
+import com.example.util.WeatherRepository
+import com.example.util.rememberBluetoothHeadsetStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -508,6 +518,66 @@ fun CategoryDetailScreen(
             .sortedWith(compareByDescending<Triple<CustomZikir, Double, Int>> { it.second }.thenBy { it.third })
             .map { it.first }
     }
+
+    val catProfile = ElementVisibilityManager.profileForCategoryType(categoryType)
+    val btStatus = rememberBluetoothHeadsetStatus()
+    LaunchedEffect(Unit) {
+        WeatherRepository.ensureLoaded(context)
+        SleepSessionManager.ensureLoaded(context)
+        WeatherRepository.refreshIfNeeded(context)
+    }
+    val catClockStyle = DeskClockStyle.fromId(catProfile.deskClockStyle)
+    val showCatClock = catProfile.showCardClock
+    val showCatClockSeconds = catProfile.showDeskClockSeconds
+    val catClockPosition = catProfile.cardClockPosition
+    val catClockScale = catProfile.cardClockScale.coerceIn(0.55f, 1.45f)
+    val isCatBottomRightClock = showCatClock && catClockPosition == "sag_alt"
+    val isCatTopSlotClock = showCatClock && !isCatBottomRightClock
+    val catClockAlignment = when (catClockPosition) {
+        "sol" -> Alignment.CenterStart
+        "sag", "sag_alt" -> Alignment.CenterEnd
+        else -> Alignment.Center
+    }
+    val catTopClockMaxHeight = ((if (isLandscape) 42f else 54f) * catClockScale).coerceIn(24f, 84f).dp
+    val catBottomRightClockMaxHeight = ((if (isLandscape) 34f else 44f) * catClockScale).coerceIn(22f, 64f).dp
+    val showCatSleepBar = catProfile.showCardSleepBar
+    val catSleepBarColor = SleepSessionManager.resolveBarColor(catProfile.sleepBarColorId, themeColor)
+    val catSleepBarCornerRadiusDp = catProfile.sleepBarCornerRadiusDp
+    val catSleepBarHeightDp = catProfile.sleepBarHeightDp
+    val catSleepBarWidthFraction = catProfile.sleepBarWidthFraction
+    val catSleepBarAlpha = catProfile.sleepBarAlpha
+    val showCatSleepBarLabel = catProfile.showSleepBarLabel
+    val showCatWeather = catProfile.showCardWeather
+    val showCatBluetooth = catProfile.showCardBluetooth
+    val catWeatherSnapshot = WeatherRepository.snapshot
+    val catClockColor = remember(catProfile.deskClockTextColorId) {
+        ClockColorPalettes.resolveColorOrNull(catProfile.deskClockTextColorId) ?: Color.White
+    }
+    val shouldTickCatClock = showCatClock && activeCardViewMode != "16_9" && filteredZikirs.isNotEmpty()
+    var catLiveClockText by remember(showCatClockSeconds) {
+        val pattern = if (showCatClockSeconds) "HH:mm:ss" else "HH:mm"
+        mutableStateOf(LocalTime.now().format(DateTimeFormatter.ofPattern(pattern, Locale.US)))
+    }
+    LaunchedEffect(shouldTickCatClock, showCatClockSeconds) {
+        if (shouldTickCatClock) {
+            val formatter = DateTimeFormatter.ofPattern(
+                if (showCatClockSeconds) "HH:mm:ss" else "HH:mm",
+                Locale.US
+            )
+            while (true) {
+                val now = LocalTime.now()
+                catLiveClockText = now.format(formatter)
+                val waitMs = if (showCatClockSeconds) {
+                    (1000L - (now.nano / 1_000_000L)).coerceIn(100L, 1000L)
+                } else {
+                    ((60 - now.second) * 1000L - (now.nano / 1_000_000L)).coerceIn(500L, 60_000L)
+                }
+                delay(waitMs)
+            }
+        }
+    }
+    val catHeaderLabel = currentCategory.innerTitle?.takeIf { it.isNotBlank() }
+        ?: currentCategory.name.ifBlank { "Özel Notlar" }
 
     val initialScrollIndex = remember(currentCategory.id) {
         CategoryNavigationStore.getScrollIndex(currentCategory.id)
@@ -1949,43 +2019,6 @@ fun CategoryDetailScreen(
                                                 val rawDisplayTitle = if (zikir.title.isNotBlank()) zikir.title else "$cardNumber. Not"
                                                 val displayTitle = remember(rawDisplayTitle) { rawDisplayTitle.replace(htmlRegex, "").trim() }
                                                 val zikirKey = zikir.id
-                                                val (overrideStyle, overrideSize, overrideColorId) = remember(
-                                                    zikirKey,
-                                                    ArabicSeparatorManager.separatorUpdateTrigger,
-                                                    ArabicSeparatorManager.separatorStyle,
-                                                    ArabicSeparatorManager.separatorSize,
-                                                    ArabicSeparatorManager.separatorColorId
-                                                ) {
-                                                    if (context != null) {
-                                                        ArabicSeparatorManager.getZikirSeparatorOverrides(context, zikirKey)
-                                                    } else {
-                                                        Triple("default_val", "default_val", "default_val")
-                                                    }
-                                                }
-                                                val cardBesmeleStr = "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيمِ"
-                                                val cardBesmele = remember(
-                                                    isLandscape,
-                                                    ArabicSeparatorManager.separatorStyle,
-                                                    ArabicSeparatorManager.separatorSize,
-                                                    ArabicSeparatorManager.separatorColorId,
-                                                    ArabicSeparatorManager.separatorUpdateTrigger,
-                                                    overrideStyle,
-                                                    overrideSize,
-                                                    overrideColorId,
-                                                    themeColor,
-                                                    cardBgColor
-                                                ) {
-                                                    formatArabicToAnnotatedString(
-                                                        text = cardBesmeleStr,
-                                                        baseFontSize = if (isLandscape) 34.sp else 44.sp,
-                                                        baseColor = Color.White,
-                                                        themeColor = themeColor,
-                                                        backgroundColor = cardBgColor,
-                                                        overrideStyle = overrideStyle,
-                                                        overrideSize = overrideSize,
-                                                        overrideColorId = overrideColorId
-                                                    )
-                                                }
                                                 val rawSubtitle = if (zikir.cardSubtitle.isNotBlank()) zikir.cardSubtitle else zikir.turkishTranslation
                                                 val cleanTurkish = remember(rawSubtitle) { rawSubtitle.replace(htmlRegex, "").trim() }
                                                 val catProgressRev = readerProgressRevision
@@ -1993,10 +2026,10 @@ fun CategoryDetailScreen(
                                                     context?.let { loadReaderProgressSnapshot(it, zikirKey) }
                                                 }
                                                 val showCatResumeBadge = catProgress?.hasWordBookmark == true
-                                                val showCatBesmele = ElementVisibilityManager.showFullArabicText
                                                 val showCatTitleOnCover = ElementVisibilityManager.showCardTitle && displayTitle.isNotEmpty()
                                                 val hasCatTurkishSummary = cleanTurkish.isNotEmpty() && ElementVisibilityManager.showFullTurkishMeaning
-                                                val hasCatCoverPreview = showCatBesmele || showCatTitleOnCover || hasCatTurkishSummary
+                                                val hasCatStatusHeaderPanel = isCatTopSlotClock || showCatSleepBar || showCatWeather || (showCatBluetooth && btStatus.isConnected)
+                                                val hasCatCoverPreview = hasCatStatusHeaderPanel || showCatTitleOnCover || hasCatTurkishSummary
 
                                                 if (activeFullCardStyle == "style_1") {
                                                     Box(
@@ -2015,31 +2048,37 @@ fun CategoryDetailScreen(
                                                                     ),
                                                                 horizontalAlignment = Alignment.CenterHorizontally
                                                             ) {
-                                                                if (showCatBesmele) {
-                                                                    Text(
-                                                                        text = cardBesmele,
-                                                                        style = TextStyle(
-                                                                            fontFamily = LocalArabicFontFamily.current,
-                                                                            fontWeight = FontWeight.Light,
-                                                                            fontSize = if (isLandscape) 30.sp else 40.sp,
-                                                                            lineHeight = if (isLandscape) 42.sp else 56.sp,
-                                                                            color = Color.White,
-                                                                            textAlign = TextAlign.Center,
-                                                                            textDirection = TextDirection.Rtl
-                                                                        ),
-                                                                        softWrap = true,
-                                                                        maxLines = 3,
-                                                                        overflow = TextOverflow.Clip,
-                                                                        modifier = Modifier
-                                                                            .fillMaxWidth()
-                                                                            .testTag("zikir_full_card_arabic_${zikir.id}")
+                                                                if (hasCatStatusHeaderPanel) {
+                                                                    SleepStatusHeaderPanel(
+                                                                        calendarMeta = null,
+                                                                        filteredHomeCards = emptyList(),
+                                                                        todayCardNumber = com.example.dream.DreamCalendarManager.todayCardNumber().coerceAtLeast(1),
+                                                                        onSelectCardNumber = {},
+                                                                        formattedClockText = catLiveClockText,
+                                                                        clockStyle = catClockStyle,
+                                                                        clockColor = catClockColor,
+                                                                        showTopClock = isCatTopSlotClock,
+                                                                        clockAlignment = catClockAlignment,
+                                                                        clockScale = catClockScale,
+                                                                        topClockMaxHeight = catTopClockMaxHeight,
+                                                                        showSleepBar = showCatSleepBar,
+                                                                        sleepBarColor = catSleepBarColor,
+                                                                        sleepBarCornerRadiusDp = catSleepBarCornerRadiusDp,
+                                                                        sleepBarHeightDp = catSleepBarHeightDp,
+                                                                        sleepBarWidthFraction = catSleepBarWidthFraction,
+                                                                        sleepBarAlpha = catSleepBarAlpha,
+                                                                        showSleepBarLabel = showCatSleepBarLabel,
+                                                                        showWeather = showCatWeather,
+                                                                        weatherSnapshot = catWeatherSnapshot,
+                                                                        showBluetooth = showCatBluetooth,
+                                                                        bluetoothStatus = btStatus,
+                                                                        compact = isLandscape,
+                                                                        headerLabelOverride = catHeaderLabel,
+                                                                        modifier = Modifier.testTag("zikir_full_card_status_panel_${zikir.id}")
                                                                     )
-                                                                }
-
-                                                                if (showCatBesmele && (showCatTitleOnCover || hasCatTurkishSummary)) {
-                                                                    Spacer(modifier = Modifier.height(if (isLandscape) 8.dp else 12.dp))
-                                                                    CardGlassHorizontalDivider()
-                                                                    Spacer(modifier = Modifier.height(if (isLandscape) 8.dp else 12.dp))
+                                                                    if (showCatTitleOnCover || hasCatTurkishSummary) {
+                                                                        Spacer(modifier = Modifier.height(if (isLandscape) 6.dp else 10.dp))
+                                                                    }
                                                                 }
 
                                                                 if (showCatTitleOnCover) {
@@ -2151,7 +2190,7 @@ fun CategoryDetailScreen(
                                                                  .padding(horizontal = 2.dp, vertical = 2.dp),
                                                              horizontalAlignment = Alignment.Start
                                                          ) {
-                                                             if (customNumText.isNotEmpty() || (showCatResumeBadge && catProgress != null)) {
+                                                             if (customNumText.isNotEmpty() || isCatBottomRightClock || (showCatResumeBadge && catProgress != null)) {
                                                                  Row(
                                                                      modifier = Modifier.fillMaxWidth(),
                                                                      horizontalArrangement = if (customNumText.isNotEmpty()) Arrangement.SpaceBetween else Arrangement.End,
@@ -2171,19 +2210,49 @@ fun CategoryDetailScreen(
                                                                              modifier = Modifier.testTag("zikir_full_card_number_${zikir.id}")
                                                                          )
                                                                      }
-                                                                     if (showCatResumeBadge && catProgress != null) {
-                                                                         CardResumeButton(
-                                                                             progress = catProgress,
-                                                                             onClick = {
-                                                                                 focusManager.clearFocus()
-                                                                                 keyboardController?.hide()
-                                                                                 CategoryNavigationStore.saveLastSelectedZikir(currentCategory.id, zikir.id, page)
-                                                                                 onZikirResumeClick(zikir, catProgress)
-                                                                             },
+                                                                     if (isCatBottomRightClock || (showCatResumeBadge && catProgress != null)) {
+                                                                         Column(
                                                                              modifier = Modifier
-                                                                                 .padding(start = 8.dp, bottom = 6.dp)
-                                                                                 .testTag("zikir_full_resume_${zikir.id}")
-                                                                         )
+                                                                                 .weight(1f)
+                                                                                 .padding(start = if (customNumText.isNotEmpty()) 10.dp else 0.dp, bottom = 4.dp),
+                                                                             horizontalAlignment = Alignment.End,
+                                                                             verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                                         ) {
+                                                                             if (isCatBottomRightClock) {
+                                                                                 Box(
+                                                                                     modifier = Modifier
+                                                                                         .fillMaxWidth()
+                                                                                         .testTag("zikir_full_card_clock_${zikir.id}"),
+                                                                                     contentAlignment = Alignment.CenterEnd
+                                                                                 ) {
+                                                                                     DeskClockDisplay(
+                                                                                         formattedTime = catLiveClockText,
+                                                                                         style = catClockStyle,
+                                                                                         fgPrimary = catClockColor,
+                                                                                         baseFontSize = (32f * catClockScale).sp,
+                                                                                         isExpanded = true,
+                                                                                         isDeskClock = false,
+                                                                                         maxClockHeight = catBottomRightClockMaxHeight,
+                                                                                         contentAlignment = Alignment.CenterEnd,
+                                                                                         modifier = Modifier.fillMaxWidth()
+                                                                                     )
+                                                                                 }
+                                                                             }
+                                                                             if (showCatResumeBadge && catProgress != null) {
+                                                                                 CardResumeButton(
+                                                                                     progress = catProgress,
+                                                                                     onClick = {
+                                                                                         focusManager.clearFocus()
+                                                                                         keyboardController?.hide()
+                                                                                         CategoryNavigationStore.saveLastSelectedZikir(currentCategory.id, zikir.id, page)
+                                                                                         onZikirResumeClick(zikir, catProgress)
+                                                                                     },
+                                                                                     modifier = Modifier
+                                                                                         .padding(bottom = 2.dp)
+                                                                                         .testTag("zikir_full_resume_${zikir.id}")
+                                                                                 )
+                                                                             }
+                                                                         }
                                                                      }
                                                                  }
                                                              }
@@ -2210,6 +2279,12 @@ fun CategoryDetailScreen(
                                                         zikir.customNumber?.trim()?.toIntOrNull()?.let { String.format("%02d", it) } ?: zikir.customNumber?.trim().orEmpty()
                                                     }
 
+                                                    val catBottomAccessoryReserve = when {
+                                                        isCatBottomRightClock && showCatResumeBadge && catProgress != null -> 112.dp
+                                                        isCatBottomRightClock -> 68.dp
+                                                        showCatResumeBadge && catProgress != null -> 46.dp
+                                                        else -> 0.dp
+                                                    }
                                                     Box(
                                                         modifier = Modifier
                                                             .fillMaxSize()
@@ -2218,7 +2293,7 @@ fun CategoryDetailScreen(
                                                         Column(
                                                             modifier = Modifier
                                                                 .fillMaxSize()
-                                                                .padding(bottom = if (showCatResumeBadge && catProgress != null) 46.dp else 0.dp)
+                                                                .padding(bottom = catBottomAccessoryReserve)
                                                         ) {
                                                             Row(
                                                                 modifier = Modifier
@@ -2262,44 +2337,44 @@ fun CategoryDetailScreen(
                                                                 }
                                                             }
 
+                                                            if (hasCatStatusHeaderPanel) {
+                                                                SleepStatusHeaderPanel(
+                                                                    calendarMeta = null,
+                                                                    filteredHomeCards = emptyList(),
+                                                                    todayCardNumber = com.example.dream.DreamCalendarManager.todayCardNumber().coerceAtLeast(1),
+                                                                    onSelectCardNumber = {},
+                                                                    formattedClockText = catLiveClockText,
+                                                                    clockStyle = catClockStyle,
+                                                                    clockColor = catClockColor,
+                                                                    showTopClock = isCatTopSlotClock,
+                                                                    clockAlignment = catClockAlignment,
+                                                                    clockScale = catClockScale,
+                                                                    topClockMaxHeight = catTopClockMaxHeight,
+                                                                    showSleepBar = showCatSleepBar,
+                                                                    sleepBarColor = catSleepBarColor,
+                                                                    sleepBarCornerRadiusDp = catSleepBarCornerRadiusDp,
+                                                                    sleepBarHeightDp = catSleepBarHeightDp,
+                                                                    sleepBarWidthFraction = catSleepBarWidthFraction,
+                                                                    sleepBarAlpha = catSleepBarAlpha,
+                                                                    showSleepBarLabel = showCatSleepBarLabel,
+                                                                    showWeather = showCatWeather,
+                                                                    weatherSnapshot = catWeatherSnapshot,
+                                                                    showBluetooth = showCatBluetooth,
+                                                                    bluetoothStatus = btStatus,
+                                                                    compact = isLandscape,
+                                                                    headerLabelOverride = catHeaderLabel,
+                                                                    modifier = Modifier
+                                                                        .padding(vertical = 4.dp)
+                                                                        .testTag("zikir_full_card_status_panel_${zikir.id}")
+                                                                )
+                                                            }
+
                                                             Column(
                                                                 modifier = Modifier
                                                                     .fillMaxWidth()
                                                                     .weight(1f),
                                                                 verticalArrangement = Arrangement.Center
                                                             ) {
-                                                                if (showCatBesmele) {
-                                                                    Text(
-                                                                        text = cardBesmele,
-                                                                        style = TextStyle(
-                                                                            fontFamily = LocalArabicFontFamily.current,
-                                                                            fontWeight = FontWeight.Light,
-                                                                            fontSize = if (isLandscape) 30.sp else 40.sp,
-                                                                            lineHeight = if (isLandscape) 42.sp else 56.sp,
-                                                                            color = Color.White,
-                                                                            textAlign = TextAlign.Center,
-                                                                            textDirection = TextDirection.Rtl
-                                                                        ),
-                                                                        softWrap = true,
-                                                                        maxLines = 3,
-                                                                        overflow = TextOverflow.Clip,
-                                                                        modifier = Modifier
-                                                                            .fillMaxWidth()
-                                                                            .padding(vertical = 8.dp)
-                                                                            .testTag("zikir_full_card_arabic_${zikir.id}")
-                                                                    )
-                                                                }
-
-                                                                if (showCatBesmele && hasCatTurkishSummary) {
-                                                                    Spacer(modifier = Modifier.height(8.dp))
-                                                                    Box(
-                                                                        modifier = Modifier.fillMaxWidth(),
-                                                                        contentAlignment = Alignment.Center
-                                                                    ) {
-                                                                        CardGlassHorizontalDivider()
-                                                                    }
-                                                                    Spacer(modifier = Modifier.height(8.dp))
-                                                                }
 
                                                                 if (hasCatTurkishSummary) {
                                                                     Row(
@@ -2331,19 +2406,47 @@ fun CategoryDetailScreen(
                                                             }
                                                         }
 
-                                                        if (showCatResumeBadge && catProgress != null) {
-                                                            CardResumeButton(
-                                                                progress = catProgress,
-                                                                onClick = {
-                                                                    focusManager.clearFocus()
-                                                                    keyboardController?.hide()
-                                                                    CategoryNavigationStore.saveLastSelectedZikir(currentCategory.id, zikir.id, page)
-                                                                    onZikirResumeClick(zikir, catProgress)
-                                                                },
+                                                        if (isCatBottomRightClock || (showCatResumeBadge && catProgress != null)) {
+                                                            Column(
                                                                 modifier = Modifier
-                                                                    .align(Alignment.BottomEnd)
-                                                                    .testTag("zikir_full_resume_${zikir.id}")
-                                                            )
+                                                                    .fillMaxWidth()
+                                                                    .align(Alignment.BottomEnd),
+                                                                horizontalAlignment = Alignment.End,
+                                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                            ) {
+                                                                if (isCatBottomRightClock) {
+                                                                    Box(
+                                                                        modifier = Modifier
+                                                                            .fillMaxWidth()
+                                                                            .testTag("zikir_full_card_clock_${zikir.id}"),
+                                                                        contentAlignment = Alignment.CenterEnd
+                                                                    ) {
+                                                                        DeskClockDisplay(
+                                                                            formattedTime = catLiveClockText,
+                                                                            style = catClockStyle,
+                                                                            fgPrimary = catClockColor,
+                                                                            baseFontSize = (32f * catClockScale).sp,
+                                                                            isExpanded = true,
+                                                                            isDeskClock = false,
+                                                                            maxClockHeight = catBottomRightClockMaxHeight,
+                                                                            contentAlignment = Alignment.CenterEnd,
+                                                                            modifier = Modifier.fillMaxWidth()
+                                                                        )
+                                                                    }
+                                                                }
+                                                                if (showCatResumeBadge && catProgress != null) {
+                                                                    CardResumeButton(
+                                                                        progress = catProgress,
+                                                                        onClick = {
+                                                                            focusManager.clearFocus()
+                                                                            keyboardController?.hide()
+                                                                            CategoryNavigationStore.saveLastSelectedZikir(currentCategory.id, zikir.id, page)
+                                                                            onZikirResumeClick(zikir, catProgress)
+                                                                        },
+                                                                        modifier = Modifier.testTag("zikir_full_resume_${zikir.id}")
+                                                                    )
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -2359,7 +2462,7 @@ fun CategoryDetailScreen(
         }
 
         val effectiveCategoryDetailTitle = currentCategory.innerTitle?.takeIf { it.isNotBlank() }
-            ?: currentCategory.name.ifBlank { if (categoryType == "memorization") "Özel Notlarım" else "Aylık Notlar" }
+            ?: currentCategory.name.ifBlank { "Özel Notlar" }
 
         Box(
             modifier = Modifier

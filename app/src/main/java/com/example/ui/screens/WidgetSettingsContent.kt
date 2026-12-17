@@ -245,7 +245,47 @@ internal fun WidgetSettingsContent(
             }
         }
 
-        // 2. Yatay Sekme Şeridi (Mod | Şekil | Boyut | Görünüm | Renk)
+        // 2. Hedef Widget Seçici (Saat | Miladi Takvim)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            StudioWidgetTarget.entries.forEach { target ->
+                val isSelected = selectedWidgetTarget == target
+                val targetShape = RoundedCornerShape(8.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(targetShape)
+                        .background(if (isSelected) primaryColor else PureWhite)
+                        .border(
+                            border = BorderStroke(1.dp, if (isSelected) primaryColor else Color(0xFFE2E8F0)),
+                            shape = targetShape
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(color = if (isSelected) Color.White else primaryColor),
+                            onClick = { selectedWidgetTarget = target }
+                        )
+                        .padding(vertical = 12.dp)
+                        .testTag("widget_target_${target.id}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = target.label,
+                        maxLines = 1,
+                        style = TextStyle(
+                            fontFamily = FontFamily.Default,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = if (isSelected) PureWhite else OnSurfaceLight
+                        )
+                    )
+                }
+            }
+        }
+
+        // 3. Yatay Sekme Şeridi (Mod | Şekil | Boyut | Görünüm | Renk)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -280,46 +320,6 @@ internal fun WidgetSettingsContent(
                             fontFamily = FontFamily.Default,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.5.sp,
-                            color = if (isSelected) PureWhite else OnSurfaceLight
-                        )
-                    )
-                }
-            }
-        }
-
-        // 3. Hedef Widget Seçici (Saat | Miladi Takvim)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            StudioWidgetTarget.entries.forEach { target ->
-                val isSelected = selectedWidgetTarget == target
-                val targetShape = RoundedCornerShape(8.dp)
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(targetShape)
-                        .background(if (isSelected) primaryColor else PureWhite)
-                        .border(
-                            border = BorderStroke(1.dp, if (isSelected) primaryColor else Color(0xFFE2E8F0)),
-                            shape = targetShape
-                        )
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(color = if (isSelected) Color.White else primaryColor),
-                            onClick = { selectedWidgetTarget = target }
-                        )
-                        .padding(vertical = 12.dp)
-                        .testTag("widget_target_${target.id}"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = target.label,
-                        maxLines = 1,
-                        style = TextStyle(
-                            fontFamily = FontFamily.Default,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
                             color = if (isSelected) PureWhite else OnSurfaceLight
                         )
                     )

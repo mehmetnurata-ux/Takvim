@@ -143,7 +143,7 @@ object DelailulQuickAccessCatalog {
             ),
             QuickAccessItem(
                 id = "qa_records",
-                title = "Aylık Notlar",
+                title = "Özel Notlar",
                 category = "Gezinme",
                 icon = Icons.Default.Bookmark,
                 isActive = isRecordsActive

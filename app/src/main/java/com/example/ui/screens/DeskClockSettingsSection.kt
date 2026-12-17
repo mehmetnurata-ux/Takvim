@@ -88,21 +88,34 @@ internal fun DeskClockAndTrackerLivePreviewBox(
     btStatus: com.example.util.BluetoothHeadsetStatus,
     previewForceBluetooth: Boolean,
     previewCalendarMode: HomeCalendarMode = HomeCalendarMode.DAILY,
+    previewTarget: CardAppearanceTarget = CardAppearanceTarget.HOME,
     testTag: String = "desk_clock_live_preview",
     modifier: Modifier = Modifier
 ) {
-    val activeStyle = DeskClockStyle.fromId(ElementVisibilityManager.deskClockStyle)
-    val selectedColorId = ElementVisibilityManager.deskClockTextColorId
-    val sleepColorId = ElementVisibilityManager.sleepBarColorId
-    val isWhiteBg = ElementVisibilityManager.deskClockBackgroundTheme == "beyaz"
-    val showSeconds = ElementVisibilityManager.showDeskClockSeconds
-    val cardClockPosition = ElementVisibilityManager.cardClockPosition
-    val cardClockScale = ElementVisibilityManager.cardClockScale.coerceIn(0.55f, 1.45f)
-    val sleepBarCornerRadiusDp = ElementVisibilityManager.sleepBarCornerRadiusDp
-    val sleepBarHeightDp = ElementVisibilityManager.sleepBarHeightForMode(previewCalendarMode)
-    val showPreviewSleepBar = ElementVisibilityManager.isSleepBarVisibleForMode(previewCalendarMode)
-    val sleepBarWidthFraction = ElementVisibilityManager.sleepBarWidthFraction
-    val sleepBarAlpha = ElementVisibilityManager.sleepBarAlpha
+    val profile = ElementVisibilityManager.profileForTarget(previewTarget)
+    val isHomeOrAllTarget = previewTarget == CardAppearanceTarget.ALL || previewTarget == CardAppearanceTarget.HOME
+    val hasCalendarModes = isHomeOrAllTarget
+    val effectiveCalendarMode = if (hasCalendarModes) previewCalendarMode else HomeCalendarMode.DAILY
+    val activeStyle = DeskClockStyle.fromId(profile.deskClockStyle)
+    val selectedColorId = profile.deskClockTextColorId
+    val sleepColorId = profile.sleepBarColorId
+    val isWhiteBg = profile.deskClockBackgroundTheme == "beyaz"
+    val showSeconds = profile.showDeskClockSeconds
+    val cardClockPosition = profile.cardClockPosition
+    val cardClockScale = profile.cardClockScale.coerceIn(0.55f, 1.45f)
+    val sleepBarCornerRadiusDp = profile.sleepBarCornerRadiusDp
+    val sleepBarHeightDp = if (hasCalendarModes) {
+        ElementVisibilityManager.sleepBarHeightForMode(effectiveCalendarMode)
+    } else {
+        profile.sleepBarHeightDp
+    }
+    val showPreviewSleepBar = if (hasCalendarModes) {
+        ElementVisibilityManager.isSleepBarVisibleForMode(effectiveCalendarMode)
+    } else {
+        profile.showCardSleepBar
+    }
+    val sleepBarWidthFraction = profile.sleepBarWidthFraction
+    val sleepBarAlpha = profile.sleepBarAlpha
     val previewClockAlignment = when (cardClockPosition) {
         "sol" -> Alignment.CenterStart
         "sag", "sag_alt" -> Alignment.CenterEnd
@@ -173,23 +186,28 @@ internal fun DeskClockAndTrackerLivePreviewBox(
             )
             .padding(horizontal = 16.dp, vertical = 14.dp)
             .testTag(testTag),
-        verticalArrangement = if (previewCalendarMode == HomeCalendarMode.DAILY) {
+        verticalArrangement = if (effectiveCalendarMode == HomeCalendarMode.DAILY) {
             Arrangement.SpaceBetween
         } else {
             Arrangement.Top
         }
     ) {
-        when (previewCalendarMode) {
+        when (effectiveCalendarMode) {
             HomeCalendarMode.DAILY -> {
+                val targetHeaderOverride = if (previewTarget == CardAppearanceTarget.RECORDS) {
+                    "Özel Notlar"
+                } else {
+                    null
+                }
                 SleepStatusHeaderPanel(
-                    calendarMeta = previewCalendarMeta,
+                    calendarMeta = if (hasCalendarModes) previewCalendarMeta else null,
                     filteredHomeCards = emptyList(),
                     todayCardNumber = previewCardNumber,
                     onSelectCardNumber = {},
                     formattedClockText = previewTime,
                     clockStyle = activeStyle,
                     clockColor = previewFg,
-                    showTopClock = ElementVisibilityManager.showCardClock && cardClockPosition != "sag_alt",
+                    showTopClock = profile.showCardClock && cardClockPosition != "sag_alt",
                     clockAlignment = previewClockAlignment,
                     clockScale = cardClockScale,
                     topClockMaxHeight = (54f * cardClockScale).coerceIn(24f, 84f).dp,
@@ -199,18 +217,19 @@ internal fun DeskClockAndTrackerLivePreviewBox(
                     sleepBarHeightDp = sleepBarHeightDp,
                     sleepBarWidthFraction = sleepBarWidthFraction,
                     sleepBarAlpha = sleepBarAlpha,
-                    showSleepBarLabel = ElementVisibilityManager.showSleepBarLabel,
-                    showWeather = ElementVisibilityManager.showCardWeather,
+                    showSleepBarLabel = profile.showSleepBarLabel,
+                    showWeather = profile.showCardWeather,
                     weatherSnapshot = WeatherRepository.snapshot,
-                    showBluetooth = ElementVisibilityManager.showCardBluetooth,
+                    showBluetooth = profile.showCardBluetooth,
                     bluetoothStatus = btStatus,
                     compact = false,
                     previewForceBluetooth = previewForceBluetooth,
                     isLightSurface = isWhiteBg,
+                    headerLabelOverride = targetHeaderOverride,
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (ElementVisibilityManager.showCardClock && cardClockPosition == "sag_alt") {
+                if (profile.showCardClock && cardClockPosition == "sag_alt") {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -291,7 +310,7 @@ internal fun DeskClockAndTrackerLivePreviewBox(
                         heightDp = sleepBarHeightDp,
                         widthFraction = sleepBarWidthFraction,
                         alpha = sleepBarAlpha,
-                        showLabel = ElementVisibilityManager.showSleepBarLabel,
+                        showLabel = profile.showSleepBarLabel,
                         isLightSurface = isWhiteBg,
                         compact = false,
                         targetCardNumber = previewCardNumber
@@ -305,7 +324,7 @@ internal fun DeskClockAndTrackerLivePreviewBox(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (ElementVisibilityManager.showCardWeather) {
+                    if (profile.showCardWeather) {
                         CardWeatherIndicator(
                             weatherSnapshot = WeatherRepository.snapshot,
                             textColor = previewTextInk,
@@ -405,7 +424,7 @@ internal fun DeskClockAndTrackerLivePreviewBox(
                         heightDp = sleepBarHeightDp,
                         widthFraction = sleepBarWidthFraction,
                         alpha = sleepBarAlpha,
-                        showLabel = ElementVisibilityManager.showSleepBarLabel,
+                        showLabel = profile.showSleepBarLabel,
                         isLightSurface = isWhiteBg,
                         compact = false,
                         targetCardNumber = previewCardNumber
@@ -419,7 +438,7 @@ internal fun DeskClockAndTrackerLivePreviewBox(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (ElementVisibilityManager.showCardWeather) {
+                    if (profile.showCardWeather) {
                         CardWeatherIndicator(
                             weatherSnapshot = WeatherRepository.snapshot,
                             textColor = previewTextInk,
@@ -489,14 +508,14 @@ internal fun DeskClockAndTrackerLivePreviewBox(
                             heightDp = sleepBarHeightDp,
                             widthFraction = sleepBarWidthFraction,
                             alpha = sleepBarAlpha,
-                            showLabel = ElementVisibilityManager.showSleepBarLabel,
+                            showLabel = profile.showSleepBarLabel,
                             isLightSurface = isWhiteBg,
                             compact = false,
                             targetCardNumber = previewCardNumber
                         )
                     }
 
-                    if (ElementVisibilityManager.showCardWeather) {
+                    if (profile.showCardWeather) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -530,20 +549,27 @@ internal fun DeskClockSettingsContent(
         SleepSessionManager.ensureLoaded(context)
         SilentModeManager.ensureLoaded(context)
     }
-    val selectedColorId = ElementVisibilityManager.deskClockTextColorId
-    val sleepColorId = ElementVisibilityManager.sleepBarColorId
-    val isWhiteBg = ElementVisibilityManager.deskClockBackgroundTheme == "beyaz"
-    val cardClockPosition = ElementVisibilityManager.cardClockPosition
-    val cardClockScale = ElementVisibilityManager.cardClockScale.coerceIn(0.55f, 1.45f)
-    val sleepBarCornerRadiusDp = ElementVisibilityManager.sleepBarCornerRadiusDp
-    val sleepBarWidthFraction = ElementVisibilityManager.sleepBarWidthFraction
-    val sleepBarAlpha = ElementVisibilityManager.sleepBarAlpha
+    var selectedTarget by remember { mutableStateOf(CardAppearanceTarget.ALL) }
+    val activeProfile = ElementVisibilityManager.profileForTarget(selectedTarget)
+    val hasCalendarModes = selectedTarget != CardAppearanceTarget.RECORDS
+    val availableCalendarModes = remember(hasCalendarModes) {
+        if (hasCalendarModes) HomeCalendarMode.entries else emptyList()
+    }
+    val selectedColorId = activeProfile.deskClockTextColorId
+    val sleepColorId = activeProfile.sleepBarColorId
+    val isWhiteBg = activeProfile.deskClockBackgroundTheme == "beyaz"
+    val cardClockPosition = activeProfile.cardClockPosition
+    val cardClockScale = activeProfile.cardClockScale.coerceIn(0.55f, 1.45f)
+    val sleepBarCornerRadiusDp = activeProfile.sleepBarCornerRadiusDp
+    val sleepBarWidthFraction = activeProfile.sleepBarWidthFraction
+    val sleepBarAlpha = activeProfile.sleepBarAlpha
     var selectedTab by remember { mutableStateOf("clock") }
     var selectedClockSubTab by remember { mutableStateOf("style") }
     var selectedClockStyleSection by remember { mutableStateOf("style") }
     var selectedSleepSubTab by remember { mutableStateOf("style") }
-    var selectedSleepStyleSection by remember { mutableStateOf("visibility") }
+    var selectedSleepStyleSection by remember { mutableStateOf("corner") }
     var selectedBarMode by remember { mutableStateOf(ElementVisibilityManager.homeCalendarMode) }
+    val effectiveSelectedBarMode = selectedBarMode
     var previewForceBluetooth by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -651,7 +677,7 @@ internal fun DeskClockSettingsContent(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = ripple(color = PureWhite),
                             onClick = {
-                                ElementVisibilityManager.resetDeskClockAndSleepBarDefaults(context)
+                                ElementVisibilityManager.resetDeskClockAndSleepBarDefaults(context, selectedTarget)
                                 previewForceBluetooth = false
                             }
                         )
@@ -685,115 +711,176 @@ internal fun DeskClockSettingsContent(
             primaryColor = primaryColor,
             btStatus = btStatus,
             previewForceBluetooth = previewForceBluetooth,
-            previewCalendarMode = if (selectedTab == "sleep") selectedBarMode else HomeCalendarMode.DAILY,
+            previewCalendarMode = if (selectedTab == "sleep" && hasCalendarModes) effectiveSelectedBarMode else HomeCalendarMode.DAILY,
+            previewTarget = selectedTarget,
             testTag = "desk_clock_live_preview"
         )
 
-        // Tek Satır Üst Sekmeler: Masaüstü Saati | Takip Barı | Stil | Renk (İkonsuz, yan yana)
+        // Üst Sekmeler (3 Satır):
+        // 1. Masaüstü Saati | Takip Barı
+        // 2. Hepsi | Ana Sayfa | Özel Notlar
+        // 3. Stil | Renk
         val mainTabs = listOf(
-            Triple("clock", "Masaüstü Saati", 1.45f),
-            Triple("sleep", "Takip Barı", 1.10f)
+            "clock" to "Masaüstü Saati",
+            "sleep" to "Takip Barı"
         )
         val activeSubTab = if (selectedTab == "clock") selectedClockSubTab else selectedSleepSubTab
         val subTabs = listOf(
-            Triple("style", "Stil", 0.725f),
-            Triple("color", "Renk", 0.725f)
+            "style" to "Stil",
+            "color" to "Renk"
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("desk_clock_main_tabs"),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            mainTabs.forEach { (tabId, label, itemWeight) ->
-                val isSelected = selectedTab == tabId
-                val chipShape = RoundedCornerShape(6.dp)
-                Box(
-                    modifier = Modifier
-                        .weight(itemWeight)
-                        .minimumInteractiveComponentSize()
-                        .height(40.dp)
-                        .clip(chipShape)
-                        .background(if (isSelected) primaryColor else PureWhite)
-                        .border(
-                            border = BorderStroke(1.dp, if (isSelected) primaryColor else Color(0xFFE2E8F0)),
-                            shape = chipShape
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("desk_clock_main_tabs"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                mainTabs.forEach { (tabId, label) ->
+                    val isSelected = selectedTab == tabId
+                    val chipShape = RoundedCornerShape(6.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .height(40.dp)
+                            .clip(chipShape)
+                            .background(if (isSelected) primaryColor else PureWhite)
+                            .border(
+                                border = BorderStroke(1.dp, if (isSelected) primaryColor else Color(0xFFE2E8F0)),
+                                shape = chipShape
+                            )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(color = if (isSelected) PureWhite else primaryColor),
+                                onClick = { selectedTab = tabId }
+                            )
+                            .padding(horizontal = 8.dp)
+                            .testTag("desk_clock_tab_$tabId"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = TextStyle(
+                                fontFamily = FontFamily.Default,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) PureWhite else OnSurfaceLight
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(color = if (isSelected) PureWhite else primaryColor),
-                            onClick = { selectedTab = tabId }
-                        )
-                        .padding(horizontal = 4.dp)
-                        .testTag("desk_clock_tab_$tabId"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        style = TextStyle(
-                            fontFamily = FontFamily.Default,
-                            fontSize = 12.sp,
-                            letterSpacing = (-0.2).sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSelected) PureWhite else OnSurfaceLight
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    }
                 }
             }
 
-            Box(
+            // Hedef Sayfa Seçici: Hepsi | Ana Sayfa | Özel Notlar
+            Row(
                 modifier = Modifier
-                    .width(1.dp)
-                    .height(24.dp)
-                    .background(Color(0xFFE2E8F0))
-            )
+                    .fillMaxWidth()
+                    .testTag("desk_clock_target_tabs"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CardAppearanceTarget.entries.forEach { target ->
+                    val isSelected = selectedTarget == target
+                    val chipShape = RoundedCornerShape(6.dp)
+                    val targetWeight = when (target) {
+                        CardAppearanceTarget.ALL -> 0.8f
+                        CardAppearanceTarget.HOME -> 1.0f
+                        CardAppearanceTarget.RECORDS -> 1.05f
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(targetWeight)
+                            .minimumInteractiveComponentSize()
+                            .height(40.dp)
+                            .clip(chipShape)
+                            .background(if (isSelected) primaryColor else PureWhite)
+                            .border(
+                                border = BorderStroke(1.dp, if (isSelected) primaryColor else Color(0xFFE2E8F0)),
+                                shape = chipShape
+                            )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(color = if (isSelected) PureWhite else primaryColor),
+                                onClick = { selectedTarget = target }
+                            )
+                            .padding(horizontal = 4.dp)
+                            .testTag("desk_clock_target_${target.key}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = target.label,
+                            style = TextStyle(
+                                fontFamily = FontFamily.Default,
+                                fontSize = 11.5.sp,
+                                letterSpacing = (-0.2).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) PureWhite else OnSurfaceLight
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
 
-            subTabs.forEach { (subId, label, itemWeight) ->
-                val isSelected = activeSubTab == subId
-                val subShape = RoundedCornerShape(6.dp)
-                Box(
-                    modifier = Modifier
-                        .weight(itemWeight)
-                        .minimumInteractiveComponentSize()
-                        .height(40.dp)
-                        .clip(subShape)
-                        .background(if (isSelected) primaryColor else PureWhite)
-                        .border(
-                            border = BorderStroke(1.dp, if (isSelected) primaryColor else Color(0xFFE2E8F0)),
-                            shape = subShape
-                        )
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(color = if (isSelected) PureWhite else primaryColor),
-                            onClick = {
-                                if (selectedTab == "clock") {
-                                    selectedClockSubTab = subId
-                                } else {
-                                    selectedSleepSubTab = subId
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("desk_clock_sub_tabs"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                subTabs.forEach { (subId, label) ->
+                    val isSelected = activeSubTab == subId
+                    val subShape = RoundedCornerShape(6.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .height(40.dp)
+                            .clip(subShape)
+                            .background(if (isSelected) primaryColor else PureWhite)
+                            .border(
+                                border = BorderStroke(1.dp, if (isSelected) primaryColor else Color(0xFFE2E8F0)),
+                                shape = subShape
+                            )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(color = if (isSelected) PureWhite else primaryColor),
+                                onClick = {
+                                    if (selectedTab == "clock") {
+                                        selectedClockSubTab = subId
+                                    } else {
+                                        selectedSleepSubTab = subId
+                                    }
                                 }
-                            }
+                            )
+                            .padding(horizontal = 8.dp)
+                            .testTag("desk_clock_subtab_${selectedTab}_$subId"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = TextStyle(
+                                fontFamily = FontFamily.Default,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) PureWhite else OnSurfaceLight
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        .padding(horizontal = 4.dp)
-                        .testTag("desk_clock_subtab_${selectedTab}_$subId"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        style = TextStyle(
-                            fontFamily = FontFamily.Default,
-                            fontSize = 12.sp,
-                            letterSpacing = (-0.2).sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSelected) PureWhite else OnSurfaceLight
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    }
                 }
             }
         }
@@ -836,7 +923,7 @@ internal fun DeskClockSettingsContent(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = ripple(color = if (isAutoSelected) PureWhite else primaryColor),
                                     onClick = {
-                                        ElementVisibilityManager.setDeskClockTextColorId(context, "auto")
+                                        ElementVisibilityManager.setDeskClockTextColorId(context, "auto", selectedTarget)
                                     }
                                 )
                                 .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -877,7 +964,7 @@ internal fun DeskClockSettingsContent(
                     StudioColorPickerPanel(
                         selectedColor = previewFg,
                         onColorSelected = { pickedColor ->
-                            ElementVisibilityManager.setDeskClockTextColorId(context, colorToHex6(pickedColor))
+                            ElementVisibilityManager.setDeskClockTextColorId(context, colorToHex6(pickedColor), selectedTarget)
                         },
                         themeColor = primaryColor,
                         palettes = ClockColorPalettes.deskAndSleepPalettes,
@@ -959,9 +1046,9 @@ internal fun DeskClockSettingsContent(
                                 modifier = Modifier.testTag("subheading_desk_clock_style")
                             )
                             DeskClockStyleSelectorGrid(
-                                selectedStyleId = ElementVisibilityManager.deskClockStyle,
+                                selectedStyleId = activeProfile.deskClockStyle,
                                 onStyleChange = { styleId ->
-                                    ElementVisibilityManager.setDeskClockStyle(context, styleId)
+                                    ElementVisibilityManager.setDeskClockStyle(context, styleId, selectedTarget)
                                 },
                                 primaryColor = primaryColor
                             )
@@ -984,7 +1071,7 @@ internal fun DeskClockSettingsContent(
                             DeskClockPositionSelectorRow(
                                 selectedPosition = cardClockPosition,
                                 onPositionChange = { pos ->
-                                    ElementVisibilityManager.setCardClockPosition(context, pos)
+                                    ElementVisibilityManager.setCardClockPosition(context, pos, selectedTarget)
                                 },
                                 primaryColor = primaryColor
                             )
@@ -1023,14 +1110,14 @@ internal fun DeskClockSettingsContent(
                             DeskClockSizePresetRow(
                                 currentScale = cardClockScale,
                                 onScaleSelected = { scale ->
-                                    ElementVisibilityManager.setCardClockScale(context, scale)
+                                    ElementVisibilityManager.setCardClockScale(context, scale, selectedTarget)
                                 },
                                 primaryColor = primaryColor
                             )
                             SnapSlider(
                                 value = cardClockScale,
                                 onValueChange = { scale ->
-                                    ElementVisibilityManager.setCardClockScale(context, scale)
+                                    ElementVisibilityManager.setCardClockScale(context, scale, selectedTarget)
                                 },
                                 valueRange = 0.55f..1.45f,
                                 snapPoint = 1.0f,
@@ -1057,9 +1144,9 @@ internal fun DeskClockSettingsContent(
                                 modifier = Modifier.testTag("subheading_desk_clock_background")
                             )
                             DeskClockBackgroundSelectorRow(
-                                selectedTheme = ElementVisibilityManager.deskClockBackgroundTheme,
+                                selectedTheme = activeProfile.deskClockBackgroundTheme,
                                 onThemeChange = { themeId ->
-                                    ElementVisibilityManager.setDeskClockBackgroundTheme(context, themeId)
+                                    ElementVisibilityManager.setDeskClockBackgroundTheme(context, themeId, selectedTarget)
                                 },
                                 primaryColor = primaryColor
                             )
@@ -1071,25 +1158,27 @@ internal fun DeskClockSettingsContent(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             DeskClockToggleRow(
                                 title = "Kart Üzerinde Canlı Saat",
-                                checked = ElementVisibilityManager.showCardClock,
-                                onCheckedChange = { ElementVisibilityManager.setCardClockVisible(context, it) },
+                                checked = activeProfile.showCardClock,
+                                onCheckedChange = { ElementVisibilityManager.setCardClockVisible(context, it, selectedTarget) },
                                 primaryColor = primaryColor,
                                 tag = "desk_clock_show_card_clock_switch"
                             )
                             DeskClockToggleRow(
                                 title = "Saniyeyi Göster",
-                                checked = ElementVisibilityManager.showDeskClockSeconds,
-                                onCheckedChange = { ElementVisibilityManager.setDeskClockSecondsVisible(context, it) },
+                                checked = activeProfile.showDeskClockSeconds,
+                                onCheckedChange = { ElementVisibilityManager.setDeskClockSecondsVisible(context, it, selectedTarget) },
                                 primaryColor = primaryColor,
                                 tag = "desk_clock_show_seconds_switch"
                             )
-                            DeskClockToggleRow(
-                                title = "Yatayda Masaüstü Saati",
-                                checked = ElementVisibilityManager.enableLandscapeDeskClock,
-                                onCheckedChange = { ElementVisibilityManager.setLandscapeDeskClockEnabled(context, it) },
-                                primaryColor = primaryColor,
-                                tag = "desk_clock_enable_landscape_switch"
-                            )
+                            if (selectedTarget == CardAppearanceTarget.ALL || selectedTarget == CardAppearanceTarget.HOME) {
+                                DeskClockToggleRow(
+                                    title = "Yatayda Masaüstü Saati",
+                                    checked = ElementVisibilityManager.enableLandscapeDeskClock,
+                                    onCheckedChange = { ElementVisibilityManager.setLandscapeDeskClockEnabled(context, it) },
+                                    primaryColor = primaryColor,
+                                    tag = "desk_clock_enable_landscape_switch"
+                                )
+                            }
                         }
                     }
                 }
@@ -1139,7 +1228,7 @@ internal fun DeskClockSettingsContent(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = ripple(color = if (active) PureWhite else primaryColor),
                                         onClick = {
-                                            ElementVisibilityManager.setSleepBarColorId(context, presetId)
+                                            ElementVisibilityManager.setSleepBarColorId(context, presetId, selectedTarget)
                                         }
                                     )
                                     .padding(horizontal = 10.dp)
@@ -1164,7 +1253,7 @@ internal fun DeskClockSettingsContent(
                     StudioColorPickerPanel(
                         selectedColor = previewSleepBarColor,
                         onColorSelected = { pickedColor ->
-                            ElementVisibilityManager.setSleepBarColorId(context, colorToHex6(pickedColor))
+                            ElementVisibilityManager.setSleepBarColorId(context, colorToHex6(pickedColor), selectedTarget)
                         },
                         themeColor = primaryColor,
                         palettes = ClockColorPalettes.deskAndSleepPalettes,
@@ -1174,9 +1263,96 @@ internal fun DeskClockSettingsContent(
                     )
                 }
             } else {
-                val activeModeBarHeightDp = ElementVisibilityManager.sleepBarHeightForMode(selectedBarMode)
+                val activeModeBarHeightDp = if (hasCalendarModes) {
+                    ElementVisibilityManager.sleepBarHeightForMode(effectiveSelectedBarMode)
+                } else {
+                    activeProfile.sleepBarHeightDp
+                }
+                // Üstte: Kartta Takip Barı (Hepsi & Ana Sayfa'da mod düğmeleri, Özel Notlar'da aç/kapa anahtarı)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (hasCalendarModes) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Kartta Takip Barı",
+                                style = TextStyle(
+                                    fontFamily = FontFamily.Default,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = OnSurfaceLight
+                                ),
+                                modifier = Modifier.testTag("subheading_sleep_bar_visibility")
+                            )
+                            Text(
+                                text = "Seçili olanlarda görünür",
+                                style = TextStyle(
+                                    fontFamily = FontFamily.Default,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.sp,
+                                    color = primaryColor
+                                )
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            availableCalendarModes.forEach { mode ->
+                                val isVisible = ElementVisibilityManager.isSleepBarVisibleForMode(mode)
+                                val chipShape = RoundedCornerShape(6.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .height(40.dp)
+                                        .clip(chipShape)
+                                        .background(if (isVisible) primaryColor else PureWhite)
+                                        .border(
+                                            border = BorderStroke(1.dp, if (isVisible) primaryColor else Color(0xFFE2E8F0)),
+                                            shape = chipShape
+                                        )
+                                        .clickable {
+                                            ElementVisibilityManager.setSleepBarVisibleForMode(context, mode, !isVisible, selectedTarget)
+                                            selectedBarMode = mode
+                                        }
+                                        .padding(horizontal = 4.dp)
+                                        .testTag("sleep_bar_visible_btn_${mode.key}"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        style = TextStyle(
+                                            fontFamily = FontFamily.Default,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isVisible) Color.White else OnSurfaceLight
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        DeskClockToggleRow(
+                            title = "Kartta Takip Barı (${selectedTarget.label})",
+                            checked = activeProfile.showCardSleepBar,
+                            onCheckedChange = {
+                                ElementVisibilityManager.setCardSleepBarVisible(context, it, selectedTarget)
+                            },
+                            primaryColor = primaryColor,
+                            tag = "sleep_bar_target_visible_switch"
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = primaryColor.copy(alpha = 0.10f), thickness = 1.dp)
+
                 val sleepStyleSections = listOf(
-                    "visibility" to "Kartta Bar",
                     "corner" to "Köşe Kavisi",
                     "size" to "Bar Boyutu",
                     "opacity" to "Opaklık",
@@ -1187,7 +1363,7 @@ internal fun DeskClockSettingsContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("sleep_bar_style_section_tabs"),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     sleepStyleSections.forEach { (sectionId, label) ->
@@ -1209,7 +1385,7 @@ internal fun DeskClockSettingsContent(
                                     indication = ripple(color = if (isSelected) PureWhite else primaryColor),
                                     onClick = { selectedSleepStyleSection = sectionId }
                                 )
-                                .padding(horizontal = 2.dp)
+                                .padding(horizontal = 4.dp)
                                 .testTag("sleep_bar_style_tab_$sectionId"),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1217,8 +1393,8 @@ internal fun DeskClockSettingsContent(
                                 text = label,
                                 style = TextStyle(
                                     fontFamily = FontFamily.Default,
-                                    fontSize = 10.sp,
-                                    letterSpacing = (-0.25).sp,
+                                    fontSize = 11.sp,
+                                    letterSpacing = (-0.2).sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isSelected) PureWhite else OnSurfaceLight
                                 ),
@@ -1233,78 +1409,6 @@ internal fun DeskClockSettingsContent(
                 HorizontalDivider(color = primaryColor.copy(alpha = 0.10f), thickness = 1.dp)
 
                 when (selectedSleepStyleSection) {
-                    "visibility" -> {
-                        // 1. Kartta Takip Barı Aç/Kapa (4 Mod Düğmesi)
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Kartta Takip Barı",
-                                    style = TextStyle(
-                                        fontFamily = FontFamily.Default,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
-                                        color = OnSurfaceLight
-                                    ),
-                                    modifier = Modifier.testTag("subheading_sleep_bar_visibility")
-                                )
-                                Text(
-                                    text = "Seçili olanlarda görünür",
-                                    style = TextStyle(
-                                        fontFamily = FontFamily.Default,
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = 12.sp,
-                                        color = primaryColor
-                                    )
-                                )
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                HomeCalendarMode.entries.forEach { mode ->
-                                    val isVisible = ElementVisibilityManager.isSleepBarVisibleForMode(mode)
-                                    val chipShape = RoundedCornerShape(6.dp)
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .minimumInteractiveComponentSize()
-                                            .height(40.dp)
-                                            .clip(chipShape)
-                                            .background(if (isVisible) primaryColor else PureWhite)
-                                            .border(
-                                                border = BorderStroke(1.dp, if (isVisible) primaryColor else Color(0xFFE2E8F0)),
-                                                shape = chipShape
-                                            )
-                                            .clickable {
-                                                ElementVisibilityManager.setSleepBarVisibleForMode(context, mode, !isVisible)
-                                                selectedBarMode = mode
-                                            }
-                                            .padding(horizontal = 4.dp)
-                                            .testTag("sleep_bar_visible_btn_${mode.key}"),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = mode.label,
-                                            style = TextStyle(
-                                                fontFamily = FontFamily.Default,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (isVisible) Color.White else OnSurfaceLight
-                                            ),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     "corner" -> {
                         // 2. Köşe Kavisi (4 Hazır Ayar + Slider)
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1360,7 +1464,7 @@ internal fun DeskClockSettingsContent(
                                                 shape = chipShape
                                             )
                                             .clickable {
-                                                ElementVisibilityManager.setSleepBarCornerRadiusDp(context, presetRadius)
+                                                ElementVisibilityManager.setSleepBarCornerRadiusDp(context, presetRadius, selectedTarget)
                                             }
                                             .padding(horizontal = 6.dp)
                                             .testTag("sleep_bar_corner_preset_${presetRadius.toInt()}"),
@@ -1383,7 +1487,7 @@ internal fun DeskClockSettingsContent(
 
                             SnapSlider(
                                 value = sleepBarCornerRadiusDp,
-                                onValueChange = { ElementVisibilityManager.setSleepBarCornerRadiusDp(context, it) },
+                                onValueChange = { ElementVisibilityManager.setSleepBarCornerRadiusDp(context, it, selectedTarget) },
                                 valueRange = 0f..28f,
                                 snapPoint = 16f,
                                 thumbColor = primaryColor,
@@ -1404,7 +1508,11 @@ internal fun DeskClockSettingsContent(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Bar Boyutu (${selectedBarMode.label})",
+                                    text = if (hasCalendarModes) {
+                                        "Bar Boyutu (${effectiveSelectedBarMode.label})"
+                                    } else {
+                                        "Bar Boyutu (${selectedTarget.label})"
+                                    },
                                     style = TextStyle(
                                         fontFamily = FontFamily.Default,
                                         fontWeight = FontWeight.Bold,
@@ -1425,40 +1533,42 @@ internal fun DeskClockSettingsContent(
                                 )
                             }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                HomeCalendarMode.entries.forEach { mode ->
-                                    val isSelected = selectedBarMode == mode
-                                    val chipShape = RoundedCornerShape(6.dp)
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .minimumInteractiveComponentSize()
-                                            .height(40.dp)
-                                            .clip(chipShape)
-                                            .background(if (isSelected) primaryColor else PureWhite)
-                                            .border(
-                                                border = BorderStroke(1.dp, if (isSelected) primaryColor else Color(0xFFE2E8F0)),
-                                                shape = chipShape
+                            if (hasCalendarModes) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    availableCalendarModes.forEach { mode ->
+                                        val isSelected = effectiveSelectedBarMode == mode
+                                        val chipShape = RoundedCornerShape(6.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .minimumInteractiveComponentSize()
+                                                .height(40.dp)
+                                                .clip(chipShape)
+                                                .background(if (isSelected) primaryColor else PureWhite)
+                                                .border(
+                                                    border = BorderStroke(1.dp, if (isSelected) primaryColor else Color(0xFFE2E8F0)),
+                                                    shape = chipShape
+                                                )
+                                                .clickable { selectedBarMode = mode }
+                                                .padding(horizontal = 4.dp)
+                                                .testTag("sleep_bar_mode_${mode.key}"),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = mode.label,
+                                                style = TextStyle(
+                                                    fontFamily = FontFamily.Default,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isSelected) Color.White else OnSurfaceLight
+                                                ),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
-                                            .clickable { selectedBarMode = mode }
-                                            .padding(horizontal = 4.dp)
-                                            .testTag("sleep_bar_mode_${mode.key}"),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = mode.label,
-                                            style = TextStyle(
-                                                fontFamily = FontFamily.Default,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (isSelected) Color.White else OnSurfaceLight
-                                            ),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        }
                                     }
                                 }
                             }
@@ -1487,7 +1597,11 @@ internal fun DeskClockSettingsContent(
                                                 shape = chipShape
                                             )
                                             .clickable {
-                                                ElementVisibilityManager.setSleepBarHeightForMode(context, selectedBarMode, heightVal)
+                                                if (hasCalendarModes) {
+                                                    ElementVisibilityManager.setSleepBarHeightForMode(context, effectiveSelectedBarMode, heightVal, selectedTarget)
+                                                } else {
+                                                    ElementVisibilityManager.setSleepBarHeightDp(context, heightVal, selectedTarget)
+                                                }
                                             }
                                             .padding(horizontal = 6.dp)
                                             .testTag("sleep_bar_size_$id"),
@@ -1510,9 +1624,15 @@ internal fun DeskClockSettingsContent(
 
                             SnapSlider(
                                 value = activeModeBarHeightDp,
-                                onValueChange = { ElementVisibilityManager.setSleepBarHeightForMode(context, selectedBarMode, it) },
+                                onValueChange = {
+                                    if (hasCalendarModes) {
+                                        ElementVisibilityManager.setSleepBarHeightForMode(context, effectiveSelectedBarMode, it, selectedTarget)
+                                    } else {
+                                        ElementVisibilityManager.setSleepBarHeightDp(context, it, selectedTarget)
+                                    }
+                                },
                                 valueRange = 28f..72f,
-                                snapPoint = if (selectedBarMode == HomeCalendarMode.MONTHLY || selectedBarMode == HomeCalendarMode.YEARLY) 36f else 56f,
+                                snapPoint = if (hasCalendarModes && (effectiveSelectedBarMode == HomeCalendarMode.MONTHLY || effectiveSelectedBarMode == HomeCalendarMode.YEARLY)) 36f else 56f,
                                 thumbColor = primaryColor,
                                 activeTrackColor = primaryColor,
                                 modifier = Modifier
@@ -1548,7 +1668,7 @@ internal fun DeskClockSettingsContent(
                             }
                             SnapSlider(
                                 value = sleepBarWidthFraction,
-                                onValueChange = { ElementVisibilityManager.setSleepBarWidthFraction(context, it) },
+                                onValueChange = { ElementVisibilityManager.setSleepBarWidthFraction(context, it, selectedTarget) },
                                 valueRange = 0.60f..1.0f,
                                 snapPoint = 1.0f,
                                 thumbColor = primaryColor,
@@ -1591,7 +1711,7 @@ internal fun DeskClockSettingsContent(
                             }
                             SnapSlider(
                                 value = sleepBarAlpha,
-                                onValueChange = { ElementVisibilityManager.setSleepBarAlpha(context, it) },
+                                onValueChange = { ElementVisibilityManager.setSleepBarAlpha(context, it, selectedTarget) },
                                 valueRange = 0.15f..1.0f,
                                 snapPoint = 1.0f,
                                 thumbColor = primaryColor,
@@ -1664,15 +1784,15 @@ internal fun DeskClockSettingsContent(
                             }
                             DeskClockToggleRow(
                                 title = "Takip Barı İç Metni",
-                                checked = ElementVisibilityManager.showSleepBarLabel,
-                                onCheckedChange = { ElementVisibilityManager.setSleepBarLabelVisible(context, it) },
+                                checked = activeProfile.showSleepBarLabel,
+                                onCheckedChange = { ElementVisibilityManager.setSleepBarLabelVisible(context, it, selectedTarget) },
                                 primaryColor = primaryColor,
                                 tag = "desk_clock_show_sleep_label_switch"
                             )
                             DeskClockToggleRow(
                                 title = "Kartta Bluetooth Kulaklık Göstergesi",
-                                checked = ElementVisibilityManager.showCardBluetooth,
-                                onCheckedChange = { ElementVisibilityManager.setCardBluetoothVisible(context, it) },
+                                checked = activeProfile.showCardBluetooth,
+                                onCheckedChange = { ElementVisibilityManager.setCardBluetoothVisible(context, it, selectedTarget) },
                                 primaryColor = primaryColor,
                                 tag = "desk_clock_show_bluetooth_switch"
                             )

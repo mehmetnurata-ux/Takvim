@@ -169,7 +169,7 @@ fun AppBottomNavigationBar(
         when (destination) {
             AppDestination.HOME -> ElementVisibilityManager.showNavHome
             AppDestination.RECORDS -> ElementVisibilityManager.showNavRecords
-            AppDestination.MEMORIZATION -> ElementVisibilityManager.showNavMemorization
+            AppDestination.MEMORIZATION -> false
             AppDestination.STATS -> ElementVisibilityManager.showNavStats
             AppDestination.HATIM -> false
             AppDestination.SEARCH -> ElementVisibilityManager.showNavSearch

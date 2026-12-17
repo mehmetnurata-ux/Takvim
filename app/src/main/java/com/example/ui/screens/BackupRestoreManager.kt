@@ -2147,7 +2147,7 @@ object BackupRestoreManager {
         val messageLines = mutableListOf<String>()
         messageLines.add("Yedek başarıyla geri yüklendi!\n")
         messageLines.add("• Ana Sayfa: 1 Kategori ($homeZikirCount Gün)")
-        messageLines.add("• Aylık Notlar: $combinedRecCats Kategori ($combinedRecZikirs Not)")
+        messageLines.add("• Özel Notlar: $combinedRecCats Kategori ($combinedRecZikirs Not)")
         messageLines.add("• Toplam: $totalCats Kategori ($totalZikirs Not)\n")
         if (restoredNotesCount > 0) messageLines.add("• $restoredNotesCount Özel Not & Başlık")
         if (restoredAddedEsmasCount > 0) messageLines.add("• $restoredAddedEsmasCount Eklenen Bölüm")
@@ -2172,7 +2172,7 @@ object BackupRestoreManager {
         val lines = mutableListOf<String>()
         lines.add("Yedek paketi başarıyla oluşturuldu ($sizeStr).\n")
         lines.add("• Ana Sayfa: 1 Kategori ($homeZikirCount Gün)")
-        lines.add("• Aylık Notlar: $combinedRecCats Kategori ($combinedRecZikirs Not)")
+        lines.add("• Özel Notlar: $combinedRecCats Kategori ($combinedRecZikirs Not)")
         lines.add("• Toplam: $totalCats Kategori ($totalZikirs Not)")
         if (mediaCount > 0) lines.add("• $mediaCount Kapak & Görsel Not Fotoğrafı")
         lines.add("• SHA-256 Bütünlük Koruması ve Ayarlar")
@@ -2216,7 +2216,7 @@ object BackupRestoreManager {
         return listOf(
             "Yedek cihaza başarıyla kaydedildi!\n",
             "• Ana Sayfa: 1 Kategori ($homeZikirCount Gün)",
-            "• Aylık Notlar: $combinedRecCats Kategori ($combinedRecZikirs Not)",
+            "• Özel Notlar: $combinedRecCats Kategori ($combinedRecZikirs Not)",
             "• Toplam: $totalCats Kategori ($totalZikirs Not)\n",
             "• Tüm Görünüm ve Uygulama Ayarları"
         ).joinToString("\n")

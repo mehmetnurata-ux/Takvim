@@ -446,7 +446,7 @@ fun NavBarSettingsContent(
 
         HorizontalDivider(thickness = 1.dp, color = Color(0xFFE2E8F0))
 
-        // 6. Görünür Öğeler (6 Sekme) — Boşluksuz ve etiketsiz birebir bar önizlemesi görünümünde göster/gizle çubuğu
+        // 6. Görünür Öğeler (5 Sekme) — Boşluksuz ve etiketsiz birebir bar önizlemesi görünümünde göster/gizle çubuğu
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 text = "Navigasyon Barı Öğeleri",
@@ -470,19 +470,11 @@ fun NavBarSettingsContent(
                 ),
                 NavToggleSlotItem(
                     destination = AppDestination.RECORDS,
-                    title = "Aylık Notlar",
+                    title = "Özel Notlar",
                     icon = Icons.Default.Bookmark,
                     isVisible = ElementVisibilityManager.showNavRecords,
                     testTag = "nav_toggle_card_records",
                     onToggle = { ElementVisibilityManager.setNavRecordsVisible(context, !ElementVisibilityManager.showNavRecords) }
-                ),
-                NavToggleSlotItem(
-                    destination = AppDestination.MEMORIZATION,
-                    title = "Özel Notlar",
-                    icon = Icons.Default.AutoAwesome,
-                    isVisible = ElementVisibilityManager.showNavMemorization,
-                    testTag = "nav_toggle_card_memorization",
-                    onToggle = { ElementVisibilityManager.setNavMemorizationVisible(context, !ElementVisibilityManager.showNavMemorization) }
                 ),
                 NavToggleSlotItem(
                     destination = AppDestination.STATS,

@@ -1355,7 +1355,7 @@ fun UnifiedSearchResultsScreen(
                                     counterText = effectiveCounterText,
                                     showCounter = effectiveCounterText.isNotEmpty(),
                                     showCardTitle = ElementVisibilityManager.showCardTitle,
-                                    showBesmele = ElementVisibilityManager.showFullArabicText,
+                                    showBesmele = false,
                                     showTurkishMeaning = ElementVisibilityManager.showFullTurkishMeaning,
                                     cardProgress = cardProgress,
                                     showResumeBadge = cardProgress.hasWordBookmark,
@@ -1893,9 +1893,9 @@ private fun SearchSourceBadge(
     compact: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val typeLabel = if (categoryType == "memorization") "Özel Notlarım" else "Aylık Notlar"
+    val typeLabel = "Özel Notlar"
     val fullLabel = if (categoryName.isNotBlank()) "$typeLabel · $categoryName" else typeLabel
-    val icon = if (categoryType == "memorization") Icons.Default.AutoAwesome else Icons.Default.Bookmark
+    val icon = Icons.Default.Bookmark
 
     Surface(
         shape = RoundedCornerShape(999.dp),
