@@ -1,0 +1,6 @@
+{
+  "name": "Takvim & Not",
+  "description": "Masaüstü saati, Miladi takvim ve kişisel notlarım uygulaması",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

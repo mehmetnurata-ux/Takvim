@@ -1,0 +1,6 @@
+<resources>
+    <!-- Last Build: 2026-09-27T10:06:00 -->
+    <string name="app_name">Takvim &amp; Not</string>
+    <string name="widget_clock_description">Canlı dijital saat, Miladi tarih ve gün ilerleme widget\'ı</string>
+    <string name="widget_gregorian_description">Miladi takvim, ay evresi ve haftalık not günleri widget\'ı</string>
+</resources>
