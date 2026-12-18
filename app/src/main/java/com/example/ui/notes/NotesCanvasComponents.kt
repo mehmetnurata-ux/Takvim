@@ -58,14 +58,18 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -77,10 +81,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.ui.quickaccess.OverlaySurfaceStyle
 import com.example.ui.theme.LocalTurkishFontFamily
 
 /**
@@ -109,11 +115,58 @@ fun Modifier.notesDotGridOverlay(
     }
 }
 
+internal data class SideMenuNotesPalette(
+    val surfaceBg: Color,
+    val surfaceBorder: BorderStroke?,
+    val contentColor: Color,
+    val dividerColor: Color,
+    val useGlassSheen: Boolean
+)
+
+internal fun resolveSideMenuNotesPalette(style: OverlaySurfaceStyle): SideMenuNotesPalette = when (style) {
+    OverlaySurfaceStyle.MATTE_DARK -> SideMenuNotesPalette(
+        surfaceBg = Color(0xFF121214),
+        surfaceBorder = null,
+        contentColor = Color(0xFFF4F4F5),
+        dividerColor = Color.White.copy(alpha = 0.14f),
+        useGlassSheen = false
+    )
+    OverlaySurfaceStyle.MATTE_LIGHT -> SideMenuNotesPalette(
+        surfaceBg = Color.White,
+        surfaceBorder = BorderStroke(0.8.dp, Color(0xFFE2E8F0)),
+        contentColor = Color(0xFF0F172A),
+        dividerColor = Color(0xFFE2E8F0),
+        useGlassSheen = false
+    )
+    OverlaySurfaceStyle.FROSTED_LIGHT -> SideMenuNotesPalette(
+        surfaceBg = Color(0xFFF8FAFC).copy(alpha = 0.85f),
+        surfaceBorder = BorderStroke(0.8.dp, Color(0xFFCBD5E1).copy(alpha = 0.70f)),
+        contentColor = Color(0xFF0F172A),
+        dividerColor = Color(0xFF0F172A).copy(alpha = 0.12f),
+        useGlassSheen = false
+    )
+    OverlaySurfaceStyle.FULL_GLASS -> SideMenuNotesPalette(
+        surfaceBg = Color(0xFF0F172A).copy(alpha = 0.30f),
+        surfaceBorder = BorderStroke(1.dp, Color.White.copy(alpha = 0.52f)),
+        contentColor = Color.White,
+        dividerColor = Color.White.copy(alpha = 0.28f),
+        useGlassSheen = true
+    )
+    OverlaySurfaceStyle.FROSTED_DARK -> SideMenuNotesPalette(
+        surfaceBg = Color(0xFF0F172A).copy(alpha = 0.82f),
+        surfaceBorder = null,
+        contentColor = Color.White,
+        dividerColor = Color.White.copy(alpha = 0.18f),
+        useGlassSheen = false
+    )
+}
+
 @Composable
 fun NotesTitleAndMetaHeader(
     title: String,
     metaLine: String,
     themeColor: Color,
+    sideMenuStyle: OverlaySurfaceStyle = OverlaySurfaceStyle.FROSTED_DARK,
     onTitleChange: (String) -> Unit,
     onAddHeadingBlock: () -> Unit,
     onAddTextBlock: () -> Unit,
@@ -167,50 +220,94 @@ fun NotesTitleAndMetaHeader(
                     fontSize = 12.sp,
                     color = Color(0xFF94A3B8)
                 ),
-                modifier = Modifier.testTag("notes_header_meta_line")
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
+                    .testTag("notes_header_meta_line")
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                QuickBlockPill(
-                    label = "+ Başlık",
-                    themeColor = themeColor,
-                    onClick = onAddHeadingBlock,
-                    modifier = Modifier.testTag("notes_add_heading_pill")
-                )
-                QuickBlockPill(
-                    label = "+ Not",
-                    themeColor = themeColor,
-                    onClick = onAddTextBlock,
-                    modifier = Modifier.testTag("notes_add_text_pill")
-                )
+            val palette = resolveSideMenuNotesPalette(sideMenuStyle)
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = palette.surfaceBg,
+                border = palette.surfaceBorder,
+                shadowElevation = 0.dp
+            ) {
+                Row(
+                    modifier = Modifier.then(
+                        if (palette.useGlassSheen) {
+                            Modifier.background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.22f),
+                                        Color.White.copy(alpha = 0.06f),
+                                        Color.White.copy(alpha = 0.12f)
+                                    )
+                                )
+                            )
+                        } else Modifier
+                    ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SideMenuBarTextAction(
+                        label = "+ Başlık",
+                        themeColor = themeColor,
+                        textColor = palette.contentColor,
+                        onClick = onAddHeadingBlock,
+                        modifier = Modifier
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("notes_add_heading_pill")
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(0.75.dp)
+                            .height(14.dp)
+                            .background(palette.dividerColor)
+                    )
+                    SideMenuBarTextAction(
+                        label = "+ Not",
+                        themeColor = themeColor,
+                        textColor = palette.contentColor,
+                        onClick = onAddTextBlock,
+                        modifier = Modifier
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("notes_add_text_pill")
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun QuickBlockPill(
+private fun SideMenuBarTextAction(
     label: String,
     themeColor: Color,
+    textColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = themeColor.copy(alpha = 0.08f),
-        border = BorderStroke(0.8.dp, themeColor.copy(alpha = 0.28f)),
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+    Box(
+        modifier = Modifier
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = themeColor),
+                onClick = onClick
+            )
+            .then(modifier),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             style = TextStyle(
                 fontFamily = LocalTurkishFontFamily.current,
                 fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = themeColor
+                fontWeight = FontWeight.Medium,
+                color = textColor
             ),
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -277,6 +374,7 @@ internal fun buildRichAnnotatedString(rawText: String, block: NoteBlock.TextBloc
 @Composable
 fun NotesInsertBetweenBar(
     themeColor: Color,
+    sideMenuStyle: OverlaySurfaceStyle = OverlaySurfaceStyle.FROSTED_DARK,
     onInsertHeading: () -> Unit,
     onInsertText: () -> Unit,
     onInsertChecklist: () -> Unit,
@@ -285,30 +383,73 @@ fun NotesInsertBetweenBar(
     onInsertDrawing: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = resolveSideMenuNotesPalette(sideMenuStyle)
+
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = Color(0xFFF8FAFC),
-        border = BorderStroke(0.8.dp, themeColor.copy(alpha = 0.25f)),
+        shape = RoundedCornerShape(4.dp),
+        color = palette.surfaceBg,
+        border = palette.surfaceBorder,
+        shadowElevation = 0.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .fillMaxWidth()
+                .then(
+                    if (palette.useGlassSheen) {
+                        Modifier.background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.22f),
+                                    Color.White.copy(alpha = 0.06f),
+                                    Color.White.copy(alpha = 0.12f)
+                                )
+                            )
+                        )
+                    } else Modifier
+                )
+                .padding(horizontal = 2.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Araya ekle:",
-                style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF64748B))
-            )
-            QuickBlockPill("Başlık", themeColor, onInsertHeading)
-            QuickBlockPill("Not", themeColor, onInsertText)
-            QuickBlockPill("Liste", themeColor, onInsertChecklist)
-            QuickBlockPill("Ses", themeColor, onInsertVoice)
-            QuickBlockPill("Görsel", themeColor, onInsertImage)
-            QuickBlockPill("Çizim", themeColor, onInsertDrawing)
+            InsertBarActionChip("Başlık", themeColor, palette.contentColor, onInsertHeading, Modifier.weight(1f))
+            InsertBarActionChip("Not", themeColor, palette.contentColor, onInsertText, Modifier.weight(1f))
+            InsertBarActionChip("Liste", themeColor, palette.contentColor, onInsertChecklist, Modifier.weight(1f))
+            InsertBarActionChip("Ses", themeColor, palette.contentColor, onInsertVoice, Modifier.weight(1f))
+            InsertBarActionChip("Görsel", themeColor, palette.contentColor, onInsertImage, Modifier.weight(1f))
+            InsertBarActionChip("Çizim", themeColor, palette.contentColor, onInsertDrawing, Modifier.weight(1f))
         }
+    }
+}
+
+@Composable
+private fun InsertBarActionChip(
+    label: String,
+    themeColor: Color,
+    textColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = themeColor),
+                onClick = onClick
+            )
+            .padding(vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = TextStyle(
+                fontFamily = LocalTurkishFontFamily.current,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = textColor
+            ),
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
@@ -319,39 +460,99 @@ fun NotesBlockControlsRow(
     canDelete: Boolean,
     isInsertMenuOpen: Boolean,
     themeColor: Color,
+    sideMenuStyle: OverlaySurfaceStyle = OverlaySurfaceStyle.FROSTED_DARK,
     onToggleInsertMenu: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    val palette = resolveSideMenuNotesPalette(sideMenuStyle)
+    val isDarkSurface = sideMenuStyle == OverlaySurfaceStyle.MATTE_DARK ||
+        sideMenuStyle == OverlaySurfaceStyle.FROSTED_DARK ||
+        sideMenuStyle == OverlaySurfaceStyle.FULL_GLASS
+    val iconColor = palette.contentColor.copy(alpha = 0.92f)
+    val activePlusTint = if (isDarkSurface) {
+        if (themeColor.luminance() < 0.35f) Color.White else themeColor
+    } else {
+        themeColor
+    }
+    val activePlusBg = if (isInsertMenuOpen) {
+        if (isDarkSurface) Color.White.copy(alpha = 0.16f) else themeColor.copy(alpha = 0.12f)
+    } else {
+        Color.Transparent
+    }
+    val deleteColor = if (isDarkSurface) Color(0xFFF87171) else Color(0xFFEF4444)
+
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = palette.surfaceBg,
+        border = palette.surfaceBorder,
+        shadowElevation = 0.dp,
+        modifier = modifier.testTag("notes_block_floating_actions")
     ) {
-        SmallControlIcon(
-            onClick = onToggleInsertMenu,
-            contentDescription = "Araya Blok Ekle"
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .height(28.dp)
+                .then(
+                    if (palette.useGlassSheen) {
+                        Modifier.background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.22f),
+                                    Color.White.copy(alpha = 0.06f),
+                                    Color.White.copy(alpha = 0.12f)
+                                )
+                            )
+                        )
+                    } else Modifier
+                )
         ) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = null,
-                tint = if (isInsertMenuOpen) themeColor else Color(0xFF94A3B8),
-                modifier = Modifier.size(16.dp)
-            )
-        }
-        if (canMoveUp) {
-            SmallControlIcon(onClick = onMoveUp, contentDescription = "Yukarı Taşı") {
-                Icon(Icons.Default.ArrowUpward, contentDescription = null, tint = Color(0xFF94A3B8), modifier = Modifier.size(15.dp))
+            SmallControlIcon(
+                onClick = onToggleInsertMenu,
+                contentDescription = "Araya Blok Ekle",
+                backgroundColor = activePlusBg
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = null,
+                    tint = if (isInsertMenuOpen) activePlusTint else iconColor,
+                    modifier = Modifier.size(15.dp)
+                )
             }
-        }
-        if (canMoveDown) {
-            SmallControlIcon(onClick = onMoveDown, contentDescription = "Aşağı Taşı") {
-                Icon(Icons.Default.ArrowDownward, contentDescription = null, tint = Color(0xFF94A3B8), modifier = Modifier.size(15.dp))
+            if (canMoveUp) {
+                Box(
+                    modifier = Modifier
+                        .width(0.75.dp)
+                        .height(13.dp)
+                        .background(palette.dividerColor)
+                )
+                SmallControlIcon(onClick = onMoveUp, contentDescription = "Yukarı Taşı") {
+                    Icon(Icons.Default.ArrowUpward, contentDescription = null, tint = iconColor, modifier = Modifier.size(14.dp))
+                }
             }
-        }
-        if (canDelete) {
-            SmallControlIcon(onClick = onDelete, contentDescription = "Bloğu Sil") {
-                Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(15.dp))
+            if (canMoveDown) {
+                Box(
+                    modifier = Modifier
+                        .width(0.75.dp)
+                        .height(13.dp)
+                        .background(palette.dividerColor)
+                )
+                SmallControlIcon(onClick = onMoveDown, contentDescription = "Aşağı Taşı") {
+                    Icon(Icons.Default.ArrowDownward, contentDescription = null, tint = iconColor, modifier = Modifier.size(14.dp))
+                }
+            }
+            if (canDelete) {
+                Box(
+                    modifier = Modifier
+                        .width(0.75.dp)
+                        .height(13.dp)
+                        .background(palette.dividerColor)
+                )
+                SmallControlIcon(onClick = onDelete, contentDescription = "Bloğu Sil") {
+                    Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = deleteColor, modifier = Modifier.size(14.dp))
+                }
             }
         }
     }
@@ -361,14 +562,16 @@ fun NotesBlockControlsRow(
 private fun SmallControlIcon(
     onClick: () -> Unit,
     contentDescription: String,
+    backgroundColor: Color = Color.Transparent,
     icon: @Composable () -> Unit
 ) {
     Box(
         modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .clip(CircleShape)
+            .width(30.dp)
+            .height(28.dp)
+            .background(backgroundColor)
             .clickable(onClick = onClick)
-            .padding(4.dp),
+            .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center
     ) {
         icon()

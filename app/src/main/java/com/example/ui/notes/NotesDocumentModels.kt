@@ -270,7 +270,7 @@ data class DrawingSceneSnapshot(
                 textBoxes = texts,
                 images = imgs,
                 showDotGrid = obj.optBoolean("dots", false),
-                canvasAspectRatio = obj.optDouble("ar", 1.1).toFloat().coerceIn(0.6f, 2.0f)
+                canvasAspectRatio = obj.optDouble("ar", 1.1).toFloat().coerceIn(0.35f, 2.2f)
             )
         }
     }
@@ -282,7 +282,8 @@ sealed interface NoteBlock {
     data class HeadingBlock(
         override val id: String = UUID.randomUUID().toString(),
         val text: String = "",
-        val align: NoteTextAlign = NoteTextAlign.LEFT
+        val align: NoteTextAlign = NoteTextAlign.LEFT,
+        val level: Int = 1
     ) : NoteBlock
 
     data class TextBlock(
@@ -296,7 +297,13 @@ sealed interface NoteBlock {
         val blockUnderline: Boolean = false,
         val blockStrike: Boolean = false,
         val blockTextColorHex: String? = null,
-        val blockHighlightHex: String? = null
+        val blockHighlightHex: String? = null,
+        val indentLevel: Int = 0,
+        val isQuote: Boolean = false
+    ) : NoteBlock
+
+    data class DividerBlock(
+        override val id: String = UUID.randomUUID().toString()
     ) : NoteBlock
 
     data class ChecklistBlock(
@@ -339,7 +346,7 @@ data class NotesDocument(
             is NoteBlock.ChecklistBlock -> block.text.length
             is NoteBlock.ImageBlock -> block.caption.length
             is NoteBlock.DrawingBlock -> block.caption.length
-            is NoteBlock.VoiceBlock -> 0
+            is NoteBlock.VoiceBlock, is NoteBlock.DividerBlock -> 0
         }
     }
 
@@ -352,7 +359,7 @@ data class NotesDocument(
                 "$mark $it"
             }
             is NoteBlock.ImageBlock -> block.caption.trim().takeIf { it.isNotEmpty() }
-            is NoteBlock.VoiceBlock, is NoteBlock.DrawingBlock -> null
+            is NoteBlock.VoiceBlock, is NoteBlock.DrawingBlock, is NoteBlock.DividerBlock -> null
         }
     }.joinToString("\n\n")
 
@@ -487,6 +494,7 @@ object NotesDocumentStore {
                     obj.put("kind", "heading")
                     obj.put("text", block.text)
                     obj.put("align", block.align.key)
+                    if (block.level != 1) obj.put("lvl", block.level.coerceIn(1, 3))
                 }
                 is NoteBlock.TextBlock -> {
                     obj.put("kind", "text")
@@ -499,9 +507,14 @@ object NotesDocumentStore {
                     obj.put("bs", block.blockStrike)
                     if (!block.blockTextColorHex.isNullOrBlank()) obj.put("bc", block.blockTextColorHex)
                     if (!block.blockHighlightHex.isNullOrBlank()) obj.put("bh", block.blockHighlightHex)
+                    if (block.indentLevel > 0) obj.put("ind", block.indentLevel.coerceIn(0, 4))
+                    if (block.isQuote) obj.put("qt", true)
                     val spansArr = JSONArray()
                     block.spans.forEach { spansArr.put(it.toJson()) }
                     obj.put("spans", spansArr)
+                }
+                is NoteBlock.DividerBlock -> {
+                    obj.put("kind", "divider")
                 }
                 is NoteBlock.ChecklistBlock -> {
                     obj.put("kind", "check")
@@ -552,7 +565,8 @@ object NotesDocumentStore {
                             NoteBlock.HeadingBlock(
                                 id = id,
                                 text = obj.optString("text", ""),
-                                align = NoteTextAlign.fromKey(obj.optString("align"))
+                                align = NoteTextAlign.fromKey(obj.optString("align")),
+                                level = obj.optInt("lvl", 1).coerceIn(1, 3)
                             )
                         )
                         "text" -> {
@@ -576,10 +590,13 @@ object NotesDocumentStore {
                                     blockUnderline = obj.optBoolean("bu", false),
                                     blockStrike = obj.optBoolean("bs", false),
                                     blockTextColorHex = obj.optString("bc", "").takeIf { it.isNotBlank() },
-                                    blockHighlightHex = obj.optString("bh", "").takeIf { it.isNotBlank() }
+                                    blockHighlightHex = obj.optString("bh", "").takeIf { it.isNotBlank() },
+                                    indentLevel = obj.optInt("ind", 0).coerceIn(0, 4),
+                                    isQuote = obj.optBoolean("qt", false)
                                 )
                             )
                         }
+                        "divider" -> add(NoteBlock.DividerBlock(id = id))
                         "check" -> add(
                             NoteBlock.ChecklistBlock(
                                 id = id,

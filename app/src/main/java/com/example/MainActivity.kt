@@ -2381,6 +2381,7 @@ fun MainApp(
                     onSideChange = { quickAccessPrefs.setSideMenuOnLeft(context, it) },
                     showHandle = quickAccessPrefs.isSideMenuHandleVisible,
                     autoHideOnEdge = quickAccessPrefs.isSideMenuAutoHide,
+                    preferEdgeStrip = ActiveNotesToolsController.isNotesOpen,
                     pauseAutoHide = selectedSettingCategory?.id == "side_menu" || selectedSettingCategory?.id == "quick_access",
                     modifier = Modifier.zIndex(210f)
                 )

@@ -12,6 +12,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,12 +24,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -55,10 +59,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -70,8 +77,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -79,11 +88,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
+import com.example.data.preferences.AppPrefStore
+import com.example.data.preferences.AppPreferencesManager
 import com.example.dream.DreamCalendarManager
 import com.example.ui.components.DayTrackerRecordsSection
 import com.example.ui.screens.ElementVisibilityManager
 import com.example.ui.screens.ImageStorageHelper
 import com.example.ui.theme.LocalTurkishFontFamily
+import com.example.ui.quickaccess.OverlaySurfaceStyle
 import com.example.util.DayTrackerStorage
 import com.example.util.VoiceNoteRecorderManager
 import com.example.util.VoiceRecorderState
@@ -115,6 +127,29 @@ fun NotesEditorWorkspace(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val quickAccessPrefs = remember(context) {
+        AppPreferencesManager.prefsByName(context, AppPrefStore.QUICK_ACCESS.fileName)
+    }
+    var sideMenuStyle by remember(quickAccessPrefs) {
+        mutableStateOf(
+            OverlaySurfaceStyle.fromKey(
+                quickAccessPrefs.getString("side_menu_style", OverlaySurfaceStyle.FROSTED_DARK.key)
+            )
+        )
+    }
+    DisposableEffect(quickAccessPrefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
+            if (key == null || key == "side_menu_style") {
+                sideMenuStyle = OverlaySurfaceStyle.fromKey(
+                    sp.getString("side_menu_style", OverlaySurfaceStyle.FROSTED_DARK.key)
+                )
+            }
+        }
+        quickAccessPrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose {
+            quickAccessPrefs.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+    }
     val resolvedCardNum = cardNumber ?: Regex("""(\d+)$""").find(zikirKey)?.groupValues?.getOrNull(1)?.toIntOrNull()
         ?: DreamCalendarManager.todayCardNumber()
 
@@ -437,6 +472,7 @@ fun NotesEditorWorkspace(
                 title = document.title,
                 metaLine = document.formattedDateMeta(),
                 themeColor = themeColor,
+                sideMenuStyle = sideMenuStyle,
                 onTitleChange = { newTitle ->
                     persistDocument(document.copy(title = newTitle), syncTitle = true)
                 },
@@ -453,11 +489,15 @@ fun NotesEditorWorkspace(
                     isFocused = focusedBlockId == block.id,
                     isInsertMenuOpen = insertMenuAnchorBlockId == block.id,
                     themeColor = themeColor,
+                    sideMenuStyle = sideMenuStyle,
                     bodyFontSizeSp = bodyFontSizeSp,
                     headingFontSizeSp = headingFontSizeSp,
                     lineHeightSp = extraLineHeight,
                     letterSpacingSp = (noteLetterSpacingOffset * 0.25f).sp,
-                    onFocus = { focusedBlockId = block.id },
+                    onFocus = {
+                        focusedBlockId = block.id
+                        if (insertMenuAnchorBlockId != block.id) insertMenuAnchorBlockId = null
+                    },
                     onSelectionChanged = { pendingTextSelection = it },
                     onUpdateBlock = { updated -> replaceBlock(block.id) { updated } },
                     onToggleInsertMenu = {
@@ -564,6 +604,7 @@ fun NotesEditorWorkspace(
                             title = document.title,
                             metaLine = document.formattedDateMeta(),
                             themeColor = themeColor,
+                            sideMenuStyle = sideMenuStyle,
                             onTitleChange = { newTitle ->
                                 persistDocument(document.copy(title = newTitle), syncTitle = true)
                             },
@@ -585,11 +626,15 @@ fun NotesEditorWorkspace(
                             isFocused = focusedBlockId == block.id,
                             isInsertMenuOpen = insertMenuAnchorBlockId == block.id,
                             themeColor = themeColor,
+                            sideMenuStyle = sideMenuStyle,
                             bodyFontSizeSp = bodyFontSizeSp,
                             headingFontSizeSp = headingFontSizeSp,
                             lineHeightSp = extraLineHeight,
                             letterSpacingSp = (noteLetterSpacingOffset * 0.25f).sp,
-                            onFocus = { focusedBlockId = block.id },
+                            onFocus = {
+                                focusedBlockId = block.id
+                                if (insertMenuAnchorBlockId != block.id) insertMenuAnchorBlockId = null
+                            },
                             onSelectionChanged = { pendingTextSelection = it },
                             onUpdateBlock = { updated -> replaceBlock(block.id) { updated } },
                             onToggleInsertMenu = {
@@ -685,9 +730,19 @@ fun NotesEditorWorkspace(
 
                 // Alt Format Paneli (T tuşu aktifken)
                 AnimatedVisibility(visible = isFormatBarOpen && !isDrawingOverlayOpen) {
+                    val activeBlockAlign = when (focusedBlock) {
+                        is NoteBlock.HeadingBlock -> focusedBlock.align
+                        is NoteBlock.TextBlock -> focusedBlock.align
+                        else -> NoteTextAlign.LEFT
+                    }
+                    val activeHeadingLevel = (focusedBlock as? NoteBlock.HeadingBlock)?.level ?: 0
                     XiaomiTextFormatPanel(
                         focusedTextBlock = focusedTextBlock,
                         isHeadingFocused = focusedBlock is NoteBlock.HeadingBlock,
+                        activeHeadingLevel = activeHeadingLevel,
+                        activeAlign = activeBlockAlign,
+                        activeIndentLevel = focusedTextBlock?.indentLevel ?: 0,
+                        isQuoteActive = focusedTextBlock?.isQuote == true,
                         themeColor = themeColor,
                         onToggleBold = { applySpanOrToggleBlock(NoteSpanType.BOLD) },
                         onToggleItalic = { applySpanOrToggleBlock(NoteSpanType.ITALIC) },
@@ -700,16 +755,54 @@ fun NotesEditorWorkspace(
                                 block.copy(listStyle = if (block.listStyle == style) NoteListStyle.NONE else style)
                             }
                         },
+                        onSelectAlign = { align ->
+                            val current = focusedBlock
+                            if (current is NoteBlock.HeadingBlock) {
+                                replaceBlock(current.id) { (it as NoteBlock.HeadingBlock).copy(align = align) }
+                            } else if (current is NoteBlock.TextBlock) {
+                                replaceBlock(current.id) { (it as NoteBlock.TextBlock).copy(align = align) }
+                            } else {
+                                applyFormattingToFocused { it.copy(align = align) }
+                            }
+                        },
+                        onToggleQuote = {
+                            applyFormattingToFocused { block ->
+                                block.copy(isQuote = !block.isQuote)
+                            }
+                        },
+                        onInsertDivider = {
+                            insertBlockAfter(focusedBlockId, NoteBlock.DividerBlock())
+                        },
+                        onChangeIndent = { delta ->
+                            applyFormattingToFocused { block ->
+                                block.copy(indentLevel = (block.indentLevel + delta).coerceIn(0, 4))
+                            }
+                        },
+                        onSelectHeadingLevel = { level ->
+                            val current = focusedBlock
+                            if (current is NoteBlock.HeadingBlock) {
+                                if (current.level == level) {
+                                    replaceBlock(current.id) { NoteBlock.TextBlock(id = current.id, text = current.text, align = current.align) }
+                                } else {
+                                    replaceBlock(current.id) { (it as NoteBlock.HeadingBlock).copy(level = level) }
+                                }
+                            } else if (current is NoteBlock.TextBlock) {
+                                replaceBlock(current.id) { NoteBlock.HeadingBlock(id = current.id, text = current.text, align = current.align, level = level) }
+                            } else {
+                                insertBlockAfter(focusedBlockId, NoteBlock.HeadingBlock(level = level))
+                            }
+                        },
                         onToggleHeading = {
                             val current = focusedBlock
                             if (current is NoteBlock.TextBlock) {
-                                replaceBlock(current.id) { NoteBlock.HeadingBlock(id = current.id, text = current.text) }
+                                replaceBlock(current.id) { NoteBlock.HeadingBlock(id = current.id, text = current.text, align = current.align, level = 1) }
                             } else if (current is NoteBlock.HeadingBlock) {
-                                replaceBlock(current.id) { NoteBlock.TextBlock(id = current.id, text = current.text) }
+                                replaceBlock(current.id) { NoteBlock.TextBlock(id = current.id, text = current.text, align = current.align) }
                             } else {
-                                insertBlockAfter(focusedBlockId, NoteBlock.HeadingBlock())
+                                insertBlockAfter(focusedBlockId, NoteBlock.HeadingBlock(level = 1))
                             }
-                        }
+                        },
+                        onClose = { isFormatBarOpen = false }
                     )
                 }
 
@@ -806,6 +899,7 @@ private fun NoteBlockItemView(
     isFocused: Boolean,
     isInsertMenuOpen: Boolean,
     themeColor: Color,
+    sideMenuStyle: OverlaySurfaceStyle,
     bodyFontSizeSp: androidx.compose.ui.unit.TextUnit,
     headingFontSizeSp: androidx.compose.ui.unit.TextUnit,
     lineHeightSp: androidx.compose.ui.unit.TextUnit,
@@ -835,59 +929,147 @@ private fun NoteBlockItemView(
     ) {
         when (block) {
             is NoteBlock.HeadingBlock -> {
-                Row(
+                val headingAlign = when (block.align) {
+                    NoteTextAlign.LEFT -> TextAlign.Start
+                    NoteTextAlign.CENTER -> TextAlign.Center
+                    NoteTextAlign.RIGHT -> TextAlign.End
+                }
+                val levelFontSize = when (block.level) {
+                    1 -> (headingFontSizeSp.value + 4f).sp
+                    2 -> (headingFontSizeSp.value + 1f).sp
+                    else -> (headingFontSizeSp.value - 1.5f).coerceAtLeast(14f).sp
+                }
+                val barHeight = when (block.level) {
+                    1 -> 24.dp
+                    2 -> 20.dp
+                    else -> 17.dp
+                }
+                val focusRequester = remember(block.id) { FocusRequester() }
+                val headingTextStyle = TextStyle(
+                    fontFamily = LocalTurkishFontFamily.current,
+                    fontSize = levelFontSize,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF0F172A),
+                    textAlign = headingAlign
+                )
+                val placeholderText = "Bölüm başlığı..."
+                val rowArrangement = when (block.align) {
+                    NoteTextAlign.LEFT -> Arrangement.Start
+                    NoteTextAlign.CENTER -> Arrangement.Center
+                    NoteTextAlign.RIGHT -> Arrangement.End
+                }
+
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { focusRequester.requestFocus() },
+                        horizontalArrangement = rowArrangement,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(barHeight)
+                                .background(themeColor, RoundedCornerShape(2.dp))
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier.weight(1f, fill = false),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Text(
+                                text = block.text.ifEmpty { placeholderText },
+                                style = headingTextStyle.copy(color = Color.Transparent),
+                                modifier = Modifier
+                                    .widthIn(min = 2.dp)
+                                    .padding(end = 2.dp)
+                            )
+                            BasicTextField(
+                                value = block.text,
+                                onValueChange = { onUpdateBlock(block.copy(text = it)) },
+                                textStyle = headingTextStyle,
+                                cursorBrush = SolidColor(themeColor),
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .focusRequester(focusRequester)
+                                    .onFocusChanged { if (it.isFocused) onFocus() },
+                                decorationBox = { inner ->
+                                    Box(modifier = Modifier.fillMaxWidth()) {
+                                        if (block.text.isEmpty()) {
+                                            Text(
+                                                text = placeholderText,
+                                                style = headingTextStyle.copy(color = Color(0xFFCBD5E1)),
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                        inner()
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    if (isFocused || isInsertMenuOpen) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            NotesBlockControlsRow(
+                                canMoveUp = index > 0,
+                                canMoveDown = index < totalCount - 1,
+                                canDelete = totalCount > 1 || block.text.isNotEmpty(),
+                                isInsertMenuOpen = isInsertMenuOpen,
+                                themeColor = themeColor,
+                                sideMenuStyle = sideMenuStyle,
+                                onToggleInsertMenu = onToggleInsertMenu,
+                                onMoveUp = onMoveUp,
+                                onMoveDown = onMoveDown,
+                                onDelete = onDelete
+                            )
+                        }
+                    }
+                }
+            }
+
+            is NoteBlock.DividerBlock -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onFocus() }
+                        .padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(3.dp)
-                            .height(20.dp)
-                            .background(themeColor, RoundedCornerShape(2.dp))
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    BasicTextField(
-                        value = block.text,
-                        onValueChange = { onUpdateBlock(block.copy(text = it)) },
-                        textStyle = TextStyle(
-                            fontFamily = LocalTurkishFontFamily.current,
-                            fontSize = headingFontSizeSp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0F172A)
-                        ),
-                        cursorBrush = SolidColor(themeColor),
-                        modifier = Modifier
-                            .weight(1f)
-                            .onFocusChanged { if (it.isFocused) onFocus() },
-                        decorationBox = { inner ->
-                            Box {
-                                if (block.text.isEmpty()) {
-                                    Text(
-                                        text = "Bölüm başlığı...",
-                                        style = TextStyle(
-                                            fontFamily = LocalTurkishFontFamily.current,
-                                            fontSize = headingFontSizeSp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFCBD5E1)
-                                        )
-                                    )
-                                }
-                                inner()
-                            }
-                        }
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Color(0xFFCBD5E1))
                     )
                     if (isFocused || isInsertMenuOpen) {
-                        NotesBlockControlsRow(
-                            canMoveUp = index > 0,
-                            canMoveDown = index < totalCount - 1,
-                            canDelete = totalCount > 1 || block.text.isNotEmpty(),
-                            isInsertMenuOpen = isInsertMenuOpen,
-                            themeColor = themeColor,
-                            onToggleInsertMenu = onToggleInsertMenu,
-                            onMoveUp = onMoveUp,
-                            onMoveDown = onMoveDown,
-                            onDelete = onDelete
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            NotesBlockControlsRow(
+                                canMoveUp = index > 0,
+                                canMoveDown = index < totalCount - 1,
+                                canDelete = true,
+                                isInsertMenuOpen = isInsertMenuOpen,
+                                themeColor = themeColor,
+                                sideMenuStyle = sideMenuStyle,
+                                onToggleInsertMenu = onToggleInsertMenu,
+                                onMoveUp = onMoveUp,
+                                onMoveDown = onMoveDown,
+                                onDelete = onDelete
+                            )
+                        }
                     }
                 }
             }
@@ -896,12 +1078,62 @@ private fun NoteBlockItemView(
                 var tfv by remember(block.id, block.text) {
                     mutableStateOf(TextFieldValue(text = block.text, selection = TextRange(block.text.length)))
                 }
+                val focusRequester = remember(block.id) { FocusRequester() }
                 val visualTx = NotesRichTextVisualTransformation(block)
-                Column(modifier = Modifier.fillMaxWidth()) {
+                val bodyAlign = when (block.align) {
+                    NoteTextAlign.LEFT -> TextAlign.Start
+                    NoteTextAlign.CENTER -> TextAlign.Center
+                    NoteTextAlign.RIGHT -> TextAlign.End
+                }
+                val rowArrangement = when (block.align) {
+                    NoteTextAlign.LEFT -> Arrangement.Start
+                    NoteTextAlign.CENTER -> Arrangement.Center
+                    NoteTextAlign.RIGHT -> Arrangement.End
+                }
+                val indentDp = (block.indentLevel.coerceIn(0, 4) * 20).dp
+                val placeholderText = if (index == 0) "Not yazmaya başla..." else "Yazmaya başla..."
+                val bodyTextStyle = TextStyle(
+                    fontFamily = LocalTurkishFontFamily.current,
+                    fontSize = bodyFontSizeSp,
+                    fontStyle = if (block.isQuote) FontStyle.Italic else FontStyle.Normal,
+                    lineHeight = lineHeightSp,
+                    letterSpacing = letterSpacingSp,
+                    color = if (block.isQuote) Color(0xFF475569) else Color(0xFF1E293B),
+                    textAlign = bodyAlign
+                )
+                val sizerDisplay = remember(block.text, block.spans, block.blockBold, block.blockItalic, block.blockUnderline, block.blockStrike, placeholderText) {
+                    val raw = block.text.ifEmpty { placeholderText }
+                    if (block.text.isEmpty()) androidx.compose.ui.text.AnnotatedString(raw)
+                    else buildRichAnnotatedString(raw, block)
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = if (block.align == NoteTextAlign.RIGHT) 0.dp else indentDp,
+                            end = if (block.align == NoteTextAlign.RIGHT) indentDp else 0.dp
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { focusRequester.requestFocus() },
+                        horizontalArrangement = rowArrangement,
                         verticalAlignment = Alignment.Top
                     ) {
+                        if (block.isQuote) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = 3.dp, end = 10.dp)
+                                    .width(3.dp)
+                                    .height(22.dp)
+                                    .background(Color(0xFFCBD5E1), RoundedCornerShape(2.dp))
+                            )
+                        }
                         if (block.listStyle == NoteListStyle.BULLET) {
                             Text(
                                 text = "•",
@@ -915,38 +1147,126 @@ private fun NoteBlockItemView(
                                 modifier = Modifier.padding(end = 8.dp, top = 2.dp)
                             )
                         }
-                        BasicTextField(
-                            value = tfv,
-                            onValueChange = { updated ->
-                                tfv = updated
-                                onSelectionChanged(updated.selection)
-                                if (updated.text != block.text) {
-                                    onUpdateBlock(block.copy(text = updated.text))
+                        Box(
+                            modifier = Modifier.weight(1f, fill = false),
+                            contentAlignment = Alignment.TopStart
+                        ) {
+                            Text(
+                                text = sizerDisplay,
+                                style = bodyTextStyle.copy(color = Color.Transparent),
+                                modifier = Modifier
+                                    .widthIn(min = 2.dp)
+                                    .padding(end = 2.dp)
+                            )
+                            BasicTextField(
+                                value = tfv,
+                                onValueChange = { updated ->
+                                    tfv = updated
+                                    onSelectionChanged(updated.selection)
+                                    if (updated.text != block.text) {
+                                        onUpdateBlock(block.copy(text = updated.text))
+                                    }
+                                },
+                                visualTransformation = visualTx,
+                                textStyle = bodyTextStyle,
+                                cursorBrush = SolidColor(themeColor),
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .focusRequester(focusRequester)
+                                    .onFocusChanged { if (it.isFocused) onFocus() }
+                                    .testTag("notes_text_block_${block.id}"),
+                                decorationBox = { inner ->
+                                    Box(modifier = Modifier.fillMaxWidth()) {
+                                        if (block.text.isEmpty()) {
+                                            Text(
+                                                text = placeholderText,
+                                                style = bodyTextStyle.copy(color = Color(0xFFCBD5E1)),
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                        inner()
+                                    }
                                 }
-                            },
-                            visualTransformation = visualTx,
+                            )
+                        }
+                    }
+                    if (isFocused || isInsertMenuOpen) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            NotesBlockControlsRow(
+                                canMoveUp = index > 0,
+                                canMoveDown = index < totalCount - 1,
+                                canDelete = totalCount > 1 || block.text.isNotEmpty(),
+                                isInsertMenuOpen = isInsertMenuOpen,
+                                themeColor = themeColor,
+                                sideMenuStyle = sideMenuStyle,
+                                onToggleInsertMenu = onToggleInsertMenu,
+                                onMoveUp = onMoveUp,
+                                onMoveDown = onMoveDown,
+                                onDelete = onDelete
+                            )
+                        }
+                    }
+                }
+            }
+
+            is NoteBlock.ChecklistBlock -> {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    onFocus()
+                                    onUpdateBlock(block.copy(isChecked = !block.isChecked))
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(if (block.isChecked) themeColor else Color.Transparent)
+                                    .border(
+                                        1.6.dp,
+                                        if (block.isChecked) themeColor else Color(0xFF94A3B8),
+                                        RoundedCornerShape(5.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (block.isChecked) {
+                                    Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                }
+                            }
+                        }
+                        BasicTextField(
+                            value = block.text,
+                            onValueChange = { onUpdateBlock(block.copy(text = it)) },
                             textStyle = TextStyle(
                                 fontFamily = LocalTurkishFontFamily.current,
                                 fontSize = bodyFontSizeSp,
-                                lineHeight = lineHeightSp,
-                                letterSpacing = letterSpacingSp,
-                                color = Color(0xFF1E293B)
+                                color = if (block.isChecked) Color(0xFF94A3B8) else Color(0xFF1E293B),
+                                textDecoration = if (block.isChecked) TextDecoration.LineThrough else TextDecoration.None
                             ),
                             cursorBrush = SolidColor(themeColor),
                             modifier = Modifier
                                 .weight(1f)
-                                .onFocusChanged { if (it.isFocused) onFocus() }
-                                .testTag("notes_text_block_${block.id}"),
+                                .onFocusChanged { if (it.isFocused) onFocus() },
                             decorationBox = { inner ->
-                                Box(modifier = Modifier.fillMaxWidth()) {
-                                    if (block.text.isEmpty() && index == 0) {
+                                Box {
+                                    if (block.text.isEmpty()) {
                                         Text(
-                                            text = "Not yazmaya başla...",
-                                            style = TextStyle(
-                                                fontFamily = LocalTurkishFontFamily.current,
-                                                fontSize = bodyFontSizeSp,
-                                                color = Color(0xFFCBD5E1)
-                                            )
+                                            text = "Yapılacak madde...",
+                                            style = TextStyle(fontSize = bodyFontSizeSp, color = Color(0xFFCBD5E1))
                                         )
                                     }
                                     inner()
@@ -962,9 +1282,10 @@ private fun NoteBlockItemView(
                             NotesBlockControlsRow(
                                 canMoveUp = index > 0,
                                 canMoveDown = index < totalCount - 1,
-                                canDelete = totalCount > 1 || block.text.isNotEmpty(),
+                                canDelete = true,
                                 isInsertMenuOpen = isInsertMenuOpen,
                                 themeColor = themeColor,
+                                sideMenuStyle = sideMenuStyle,
                                 onToggleInsertMenu = onToggleInsertMenu,
                                 onMoveUp = onMoveUp,
                                 onMoveDown = onMoveDown,
@@ -972,77 +1293,6 @@ private fun NoteBlockItemView(
                             )
                         }
                     }
-                }
-            }
-
-            is NoteBlock.ChecklistBlock -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable {
-                                onFocus()
-                                onUpdateBlock(block.copy(isChecked = !block.isChecked))
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(20.dp)
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(if (block.isChecked) themeColor else Color.Transparent)
-                                .border(
-                                    1.6.dp,
-                                    if (block.isChecked) themeColor else Color(0xFF94A3B8),
-                                    RoundedCornerShape(5.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (block.isChecked) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                            }
-                        }
-                    }
-                    BasicTextField(
-                        value = block.text,
-                        onValueChange = { onUpdateBlock(block.copy(text = it)) },
-                        textStyle = TextStyle(
-                            fontFamily = LocalTurkishFontFamily.current,
-                            fontSize = bodyFontSizeSp,
-                            color = if (block.isChecked) Color(0xFF94A3B8) else Color(0xFF1E293B),
-                            textDecoration = if (block.isChecked) TextDecoration.LineThrough else TextDecoration.None
-                        ),
-                        cursorBrush = SolidColor(themeColor),
-                        modifier = Modifier
-                            .weight(1f)
-                            .onFocusChanged { if (it.isFocused) onFocus() },
-                        decorationBox = { inner ->
-                            Box {
-                                if (block.text.isEmpty()) {
-                                    Text(
-                                        text = "Yapılacak madde...",
-                                        style = TextStyle(fontSize = bodyFontSizeSp, color = Color(0xFFCBD5E1))
-                                    )
-                                }
-                                inner()
-                            }
-                        }
-                    )
-                    NotesBlockControlsRow(
-                        canMoveUp = index > 0,
-                        canMoveDown = index < totalCount - 1,
-                        canDelete = true,
-                        isInsertMenuOpen = isInsertMenuOpen,
-                        themeColor = themeColor,
-                        onToggleInsertMenu = onToggleInsertMenu,
-                        onMoveUp = onMoveUp,
-                        onMoveDown = onMoveDown,
-                        onDelete = onDelete
-                    )
                 }
             }
 
@@ -1062,6 +1312,7 @@ private fun NoteBlockItemView(
                             canDelete = true,
                             isInsertMenuOpen = isInsertMenuOpen,
                             themeColor = themeColor,
+                            sideMenuStyle = sideMenuStyle,
                             onToggleInsertMenu = onToggleInsertMenu,
                             onMoveUp = onMoveUp,
                             onMoveDown = onMoveDown,
@@ -1131,6 +1382,7 @@ private fun NoteBlockItemView(
                             canDelete = true,
                             isInsertMenuOpen = isInsertMenuOpen,
                             themeColor = themeColor,
+                            sideMenuStyle = sideMenuStyle,
                             onToggleInsertMenu = onToggleInsertMenu,
                             onMoveUp = onMoveUp,
                             onMoveDown = onMoveDown,
@@ -1147,14 +1399,14 @@ private fun NoteBlockItemView(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth(block.widthFraction.coerceIn(0.45f, 1.0f))
-                            .align(Alignment.CenterHorizontally)
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
                     ) {
                         DrawingThumbnailPreview(
                             scene = block.scene,
                             isSelected = isDrawingSelected,
                             modifier = Modifier
+                                .fillMaxWidth(block.widthFraction.coerceIn(0.45f, 1.0f))
                                 .clickable { onToggleDrawingSelected() }
                                 .testTag("drawing_block_preview_${block.id}")
                         )
@@ -1162,6 +1414,7 @@ private fun NoteBlockItemView(
                         if (isDrawingSelected) {
                             NotesDrawingSelectionToolbar(
                                 isCompactSize = block.widthFraction < 0.90f,
+                                sideMenuStyle = sideMenuStyle,
                                 onAddCaption = onToggleDrawingCaption,
                                 onEdit = { onEditDrawing(block) },
                                 onResize = { onResizeDrawing(block) },
@@ -1169,8 +1422,8 @@ private fun NoteBlockItemView(
                                 onDuplicate = { onDuplicateDrawing(block) },
                                 onDelete = onDelete,
                                 modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .padding(horizontal = 8.dp)
+                                    .align(Alignment.BottomCenter)
+                                    .padding(horizontal = 6.dp, vertical = 12.dp)
                             )
                         }
                     }
@@ -1217,6 +1470,7 @@ private fun NoteBlockItemView(
                             canDelete = true,
                             isInsertMenuOpen = isInsertMenuOpen,
                             themeColor = themeColor,
+                            sideMenuStyle = sideMenuStyle,
                             onToggleInsertMenu = onToggleInsertMenu,
                             onMoveUp = onMoveUp,
                             onMoveDown = onMoveDown,
@@ -1230,6 +1484,7 @@ private fun NoteBlockItemView(
         if (isInsertMenuOpen) {
             NotesInsertBetweenBar(
                 themeColor = themeColor,
+                sideMenuStyle = sideMenuStyle,
                 onInsertHeading = { onInsertAction(NotesToolKind.ADD_HEADING) },
                 onInsertText = { onInsertAction(NotesToolKind.ADD_NOTE) },
                 onInsertChecklist = { onInsertAction(NotesToolKind.CHECKLIST) },
@@ -1257,6 +1512,7 @@ private fun computeNumberedIndex(blocks: List<NoteBlock>, targetIndex: Int): Int
 @Composable
 private fun NotesDrawingSelectionToolbar(
     isCompactSize: Boolean,
+    sideMenuStyle: OverlaySurfaceStyle = OverlaySurfaceStyle.FROSTED_DARK,
     onAddCaption: () -> Unit,
     onEdit: () -> Unit,
     onResize: () -> Unit,
@@ -1265,153 +1521,195 @@ private fun NotesDrawingSelectionToolbar(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = resolveSideMenuNotesPalette(sideMenuStyle)
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color.White,
-        shadowElevation = 8.dp,
-        border = BorderStroke(0.5.dp, Color(0xFFE5E7EB)),
+        shape = RoundedCornerShape(4.dp),
+        color = palette.surfaceBg,
+        shadowElevation = 0.dp,
+        border = palette.surfaceBorder,
         modifier = modifier.testTag("drawing_selection_toolbar")
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            modifier = Modifier
+                .then(
+                    if (palette.useGlassSheen) {
+                        Modifier.background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.22f),
+                                    Color.White.copy(alpha = 0.06f),
+                                    Color.White.copy(alpha = 0.12f)
+                                )
+                            )
+                        )
+                    } else Modifier
+                )
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val ink = Color(0xFF1F2937)
+            val ink = palette.contentColor
 
-            // 1) Not / Açıklama ekle
+            // 1) Not / Açıklama ekle (yuvarlatılmış konuşma balonu + 2 çizgi)
             DrawingToolbarIconAction(
                 tag = "drawing_action_caption",
                 onClick = onAddCaption
             ) {
-                Canvas(modifier = Modifier.size(20.dp)) {
+                Canvas(modifier = Modifier.size(22.dp)) {
                     val w = size.width
                     val h = size.height
-                    val st = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val st = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                     val bubble = Path().apply {
-                        moveTo(w * 0.14f, h * 0.20f)
-                        lineTo(w * 0.86f, h * 0.20f)
-                        lineTo(w * 0.86f, h * 0.72f)
-                        lineTo(w * 0.42f, h * 0.72f)
-                        lineTo(w * 0.22f, h * 0.88f)
-                        lineTo(w * 0.22f, h * 0.72f)
-                        lineTo(w * 0.14f, h * 0.72f)
+                        moveTo(w * 0.24f, h * 0.20f)
+                        lineTo(w * 0.76f, h * 0.20f)
+                        quadraticTo(w * 0.86f, h * 0.20f, w * 0.86f, h * 0.30f)
+                        lineTo(w * 0.86f, h * 0.62f)
+                        quadraticTo(w * 0.86f, h * 0.72f, w * 0.76f, h * 0.72f)
+                        lineTo(w * 0.40f, h * 0.72f)
+                        lineTo(w * 0.25f, h * 0.86f)
+                        lineTo(w * 0.25f, h * 0.72f)
+                        lineTo(w * 0.24f, h * 0.72f)
+                        quadraticTo(w * 0.14f, h * 0.72f, w * 0.14f, h * 0.62f)
+                        lineTo(w * 0.14f, h * 0.30f)
+                        quadraticTo(w * 0.14f, h * 0.20f, w * 0.24f, h * 0.20f)
                         close()
                     }
                     drawPath(path = bubble, color = ink, style = st)
-                    drawLine(ink, Offset(w * 0.30f, h * 0.39f), Offset(w * 0.70f, h * 0.39f), st.width, StrokeCap.Round)
-                    drawLine(ink, Offset(w * 0.30f, h * 0.54f), Offset(w * 0.58f, h * 0.54f), st.width, StrokeCap.Round)
+                    drawLine(ink, Offset(w * 0.31f, h * 0.39f), Offset(w * 0.69f, h * 0.39f), st.width, StrokeCap.Round)
+                    drawLine(ink, Offset(w * 0.31f, h * 0.54f), Offset(w * 0.53f, h * 0.54f), st.width, StrokeCap.Round)
                 }
             }
 
-            // 2) Çizimi tekrar düzenlemeye gönder (dalgalı çizgi)
+            // 2) Çizimi tekrar düzenlemeye gönder (akıcı dalgalı çizgi)
             DrawingToolbarIconAction(
                 tag = "drawing_action_edit",
                 onClick = onEdit
             ) {
-                Canvas(modifier = Modifier.size(20.dp)) {
+                Canvas(modifier = Modifier.size(22.dp)) {
                     val w = size.width
                     val h = size.height
-                    val st = Stroke(width = 1.7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val st = Stroke(width = 1.85.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                     val wave = Path().apply {
-                        moveTo(w * 0.12f, h * 0.62f)
-                        quadraticTo(w * 0.36f, h * 0.06f, w * 0.52f, h * 0.48f)
-                        quadraticTo(w * 0.64f, h * 0.80f, w * 0.72f, h * 0.58f)
-                        quadraticTo(w * 0.79f, h * 0.44f, w * 0.88f, h * 0.78f)
+                        moveTo(w * 0.14f, h * 0.70f)
+                        cubicTo(w * 0.28f, h * 0.38f, w * 0.48f, h * 0.14f, w * 0.52f, h * 0.30f)
+                        cubicTo(w * 0.56f, h * 0.44f, w * 0.38f, h * 0.64f, w * 0.44f, h * 0.70f)
+                        cubicTo(w * 0.50f, h * 0.76f, w * 0.68f, h * 0.46f, w * 0.74f, h * 0.54f)
+                        cubicTo(w * 0.78f, h * 0.60f, w * 0.68f, h * 0.78f, w * 0.86f, h * 0.76f)
                     }
                     drawPath(path = wave, color = ink, style = st)
                 }
             }
 
-            // 3) Boyut ayarlama (içe / dışa köşe okları)
+            // 3) Boyut ayarlama (yuvarlatılmış kare + içe/dışa köşe okları)
             DrawingToolbarIconAction(
                 tag = "drawing_action_resize",
                 onClick = onResize
             ) {
-                Canvas(modifier = Modifier.size(20.dp)) {
+                Canvas(modifier = Modifier.size(22.dp)) {
                     val w = size.width
                     val h = size.height
-                    val st = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val st = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                     drawRoundRect(
                         color = ink,
-                        topLeft = Offset(w * 0.12f, h * 0.16f),
-                        size = Size(w * 0.76f, h * 0.68f),
-                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+                        topLeft = Offset(w * 0.14f, h * 0.18f),
+                        size = Size(w * 0.72f, h * 0.64f),
+                        cornerRadius = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx()),
                         style = st
                     )
                     if (!isCompactSize) {
-                        // Küçült okları (içe dönük ↘ ↖)
-                        drawLine(ink, Offset(w * 0.24f, h * 0.28f), Offset(w * 0.43f, h * 0.46f), st.width, StrokeCap.Round)
-                        drawLine(ink, Offset(w * 0.30f, h * 0.46f), Offset(w * 0.43f, h * 0.46f), st.width, StrokeCap.Round)
-                        drawLine(ink, Offset(w * 0.43f, h * 0.33f), Offset(w * 0.43f, h * 0.46f), st.width, StrokeCap.Round)
+                        // İçe dönük küçültme okları (↘ ↖)
+                        drawLine(ink, Offset(w * 0.26f, h * 0.30f), Offset(w * 0.43f, h * 0.47f), st.width, StrokeCap.Round)
+                        drawLine(ink, Offset(w * 0.31f, h * 0.47f), Offset(w * 0.43f, h * 0.47f), st.width, StrokeCap.Round)
+                        drawLine(ink, Offset(w * 0.43f, h * 0.35f), Offset(w * 0.43f, h * 0.47f), st.width, StrokeCap.Round)
 
-                        drawLine(ink, Offset(w * 0.76f, h * 0.72f), Offset(w * 0.57f, h * 0.54f), st.width, StrokeCap.Round)
-                        drawLine(ink, Offset(w * 0.57f, h * 0.54f), Offset(w * 0.70f, h * 0.54f), st.width, StrokeCap.Round)
-                        drawLine(ink, Offset(w * 0.57f, h * 0.54f), Offset(w * 0.57f, h * 0.67f), st.width, StrokeCap.Round)
+                        drawLine(ink, Offset(w * 0.74f, h * 0.70f), Offset(w * 0.57f, h * 0.53f), st.width, StrokeCap.Round)
+                        drawLine(ink, Offset(w * 0.57f, h * 0.53f), Offset(w * 0.69f, h * 0.53f), st.width, StrokeCap.Round)
+                        drawLine(ink, Offset(w * 0.57f, h * 0.53f), Offset(w * 0.57f, h * 0.65f), st.width, StrokeCap.Round)
                     } else {
-                        // Büyüt okları (dışa dönük ↖ ↘)
-                        drawLine(ink, Offset(w * 0.42f, h * 0.45f), Offset(w * 0.24f, h * 0.28f), st.width, StrokeCap.Round)
-                        drawLine(ink, Offset(w * 0.24f, h * 0.28f), Offset(w * 0.37f, h * 0.28f), st.width, StrokeCap.Round)
-                        drawLine(ink, Offset(w * 0.24f, h * 0.28f), Offset(w * 0.24f, h * 0.41f), st.width, StrokeCap.Round)
+                        // Dışa dönük büyütme okları (↖ ↘)
+                        drawLine(ink, Offset(w * 0.43f, h * 0.46f), Offset(w * 0.26f, h * 0.30f), st.width, StrokeCap.Round)
+                        drawLine(ink, Offset(w * 0.26f, h * 0.30f), Offset(w * 0.38f, h * 0.30f), st.width, StrokeCap.Round)
+                        drawLine(ink, Offset(w * 0.26f, h * 0.30f), Offset(w * 0.26f, h * 0.42f), st.width, StrokeCap.Round)
 
-                        drawLine(ink, Offset(w * 0.58f, h * 0.55f), Offset(w * 0.76f, h * 0.72f), st.width, StrokeCap.Round)
-                        drawLine(ink, Offset(w * 0.63f, h * 0.72f), Offset(w * 0.76f, h * 0.72f), st.width, StrokeCap.Round)
-                        drawLine(ink, Offset(w * 0.76f, h * 0.59f), Offset(w * 0.76f, h * 0.72f), st.width, StrokeCap.Round)
+                        drawLine(ink, Offset(w * 0.57f, h * 0.54f), Offset(w * 0.74f, h * 0.70f), st.width, StrokeCap.Round)
+                        drawLine(ink, Offset(w * 0.62f, h * 0.70f), Offset(w * 0.74f, h * 0.70f), st.width, StrokeCap.Round)
+                        drawLine(ink, Offset(w * 0.74f, h * 0.58f), Offset(w * 0.74f, h * 0.70f), st.width, StrokeCap.Round)
                     }
                 }
             }
 
-            // 4) Cihaza / galeriye kaydet (dağ + güneş galeri simgesi)
+            // 4) Cihaza / galeriye kaydet (sol üst güneş noktası + 2 kavisli tepe)
             DrawingToolbarIconAction(
                 tag = "drawing_action_save",
                 onClick = onSaveToGallery
             ) {
-                Canvas(modifier = Modifier.size(20.dp)) {
+                Canvas(modifier = Modifier.size(22.dp)) {
                     val w = size.width
                     val h = size.height
-                    val st = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val st = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                     drawRoundRect(
                         color = ink,
-                        topLeft = Offset(w * 0.12f, h * 0.16f),
-                        size = Size(w * 0.76f, h * 0.68f),
-                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+                        topLeft = Offset(w * 0.14f, h * 0.18f),
+                        size = Size(w * 0.72f, h * 0.64f),
+                        cornerRadius = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx()),
                         style = st
                     )
-                    drawCircle(color = ink, radius = 1.6.dp.toPx(), center = Offset(w * 0.64f, h * 0.36f))
-                    val mtn = Path().apply {
-                        moveTo(w * 0.15f, h * 0.78f)
-                        lineTo(w * 0.40f, h * 0.46f)
-                        lineTo(w * 0.60f, h * 0.70f)
-                        lineTo(w * 0.73f, h * 0.56f)
-                        lineTo(w * 0.85f, h * 0.78f)
-                    }
-                    drawPath(path = mtn, color = ink, style = st)
+                    drawCircle(color = ink, radius = 1.55.dp.toPx(), center = Offset(w * 0.35f, h * 0.37f))
+                    drawPath(
+                        path = Path().apply {
+                            moveTo(w * 0.16f, h * 0.78f)
+                            quadraticTo(w * 0.37f, h * 0.52f, w * 0.62f, h * 0.80f)
+                            moveTo(w * 0.54f, h * 0.70f)
+                            quadraticTo(w * 0.70f, h * 0.50f, w * 0.84f, h * 0.74f)
+                        },
+                        color = ink,
+                        style = st
+                    )
                 }
             }
 
-            // 5) Kopyala (çift sayfa)
+            // 5) Kopyala (çift sayfa + sağ üst katlı köşe)
             DrawingToolbarIconAction(
                 tag = "drawing_action_copy",
                 onClick = onDuplicate
             ) {
-                Canvas(modifier = Modifier.size(20.dp)) {
+                Canvas(modifier = Modifier.size(22.dp)) {
                     val w = size.width
                     val h = size.height
-                    val st = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                    drawRoundRect(
+                    val st = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val frontPage = Path().apply {
+                        moveTo(w * 0.38f, h * 0.14f)
+                        lineTo(w * 0.68f, h * 0.14f)
+                        lineTo(w * 0.82f, h * 0.28f)
+                        lineTo(w * 0.82f, h * 0.64f)
+                        quadraticTo(w * 0.82f, h * 0.73f, w * 0.73f, h * 0.73f)
+                        lineTo(w * 0.38f, h * 0.73f)
+                        quadraticTo(w * 0.29f, h * 0.73f, w * 0.29f, h * 0.64f)
+                        lineTo(w * 0.29f, h * 0.23f)
+                        quadraticTo(w * 0.29f, h * 0.14f, w * 0.38f, h * 0.14f)
+                        close()
+                    }
+                    drawPath(path = frontPage, color = ink, style = st)
+                    drawPath(
+                        path = Path().apply {
+                            moveTo(w * 0.68f, h * 0.14f)
+                            lineTo(w * 0.68f, h * 0.28f)
+                            lineTo(w * 0.82f, h * 0.28f)
+                        },
                         color = ink,
-                        topLeft = Offset(w * 0.28f, h * 0.14f),
-                        size = Size(w * 0.52f, h * 0.60f),
-                        cornerRadius = CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx()),
                         style = st
                     )
                     drawPath(
                         path = Path().apply {
-                            moveTo(w * 0.28f, h * 0.32f)
-                            lineTo(w * 0.18f, h * 0.32f)
-                            lineTo(w * 0.18f, h * 0.86f)
-                            lineTo(w * 0.66f, h * 0.86f)
-                            lineTo(w * 0.66f, h * 0.74f)
+                            moveTo(w * 0.29f, h * 0.30f)
+                            lineTo(w * 0.25f, h * 0.30f)
+                            quadraticTo(w * 0.18f, h * 0.30f, w * 0.18f, h * 0.38f)
+                            lineTo(w * 0.18f, h * 0.77f)
+                            quadraticTo(w * 0.18f, h * 0.86f, w * 0.27f, h * 0.86f)
+                            lineTo(w * 0.60f, h * 0.86f)
+                            quadraticTo(w * 0.68f, h * 0.86f, w * 0.68f, h * 0.78f)
+                            lineTo(w * 0.68f, h * 0.73f)
                         },
                         color = ink,
                         style = st
@@ -1419,29 +1717,29 @@ private fun NotesDrawingSelectionToolbar(
                 }
             }
 
-            // 6) Sil (çöp kutusu)
+            // 6) Sil (yalın çöp kutusu)
             DrawingToolbarIconAction(
                 tag = "drawing_action_delete",
                 onClick = onDelete
             ) {
-                Canvas(modifier = Modifier.size(20.dp)) {
+                Canvas(modifier = Modifier.size(22.dp)) {
                     val w = size.width
                     val h = size.height
-                    val st = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val st = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                     drawLine(ink, Offset(w * 0.18f, h * 0.28f), Offset(w * 0.82f, h * 0.28f), st.width, StrokeCap.Round)
-                    drawLine(ink, Offset(w * 0.38f, h * 0.16f), Offset(w * 0.62f, h * 0.16f), st.width, StrokeCap.Round)
+                    drawLine(ink, Offset(w * 0.37f, h * 0.16f), Offset(w * 0.63f, h * 0.16f), st.width, StrokeCap.Round)
                     drawPath(
                         path = Path().apply {
-                            moveTo(w * 0.26f, h * 0.28f)
-                            lineTo(w * 0.30f, h * 0.84f)
-                            lineTo(w * 0.70f, h * 0.84f)
-                            lineTo(w * 0.74f, h * 0.28f)
+                            moveTo(w * 0.27f, h * 0.28f)
+                            lineTo(w * 0.32f, h * 0.81f)
+                            quadraticTo(w * 0.33f, h * 0.85f, w * 0.38f, h * 0.85f)
+                            lineTo(w * 0.62f, h * 0.85f)
+                            quadraticTo(w * 0.67f, h * 0.85f, w * 0.68f, h * 0.81f)
+                            lineTo(w * 0.73f, h * 0.28f)
                         },
                         color = ink,
                         style = st
                     )
-                    drawLine(ink, Offset(w * 0.43f, h * 0.43f), Offset(w * 0.43f, h * 0.70f), st.width, StrokeCap.Round)
-                    drawLine(ink, Offset(w * 0.57f, h * 0.43f), Offset(w * 0.57f, h * 0.70f), st.width, StrokeCap.Round)
                 }
             }
         }

@@ -166,6 +166,109 @@ private fun strokeWidthsForTool(tool: DrawingPenTool): List<Float> = when (tool)
     DrawingPenTool.ERASER -> listOf(26.0f, 20.0f, 16.0f, 12.0f, 8.0f)
 }
 
+private data class DrawingSceneViewport(
+    val left: Float,
+    val top: Float,
+    val spanX: Float,
+    val spanY: Float,
+    val boxAspectRatio: Float
+) {
+    fun mapX(nx: Float): Float = (nx - left) / spanX
+    fun mapY(ny: Float): Float = (ny - top) / spanY
+
+    companion object {
+        val FULL = DrawingSceneViewport(0f, 0f, 1f, 1f, 1.0f)
+
+        fun compute(scene: DrawingSceneSnapshot): DrawingSceneViewport {
+            val rawAspect = scene.canvasAspectRatio.coerceIn(0.35f, 2.2f)
+            var minX = 1f
+            var minY = 1f
+            var maxX = 0f
+            var maxY = 0f
+            var hasContent = false
+
+            scene.strokes.forEach { stroke ->
+                if (!stroke.isEraserStroke && stroke.points.isNotEmpty()) {
+                    hasContent = true
+                    stroke.points.forEach { pt ->
+                        if (pt.x < minX) minX = pt.x
+                        if (pt.x > maxX) maxX = pt.x
+                        if (pt.y < minY) minY = pt.y
+                        if (pt.y > maxY) maxY = pt.y
+                    }
+                }
+            }
+            scene.textBoxes.forEach { box ->
+                hasContent = true
+                val bx = box.normX.coerceIn(0f, 0.95f)
+                val by = box.normY.coerceIn(0f, 0.95f)
+                if (bx < minX) minX = bx
+                if (bx + 0.25f > maxX) maxX = (bx + 0.25f).coerceAtMost(1f)
+                if (by < minY) minY = by
+                if (by + 0.07f > maxY) maxY = (by + 0.07f).coerceAtMost(1f)
+            }
+            scene.images.forEach { img ->
+                hasContent = true
+                val ix = img.normX.coerceIn(0f, 0.95f)
+                val iy = img.normY.coerceIn(0f, 0.95f)
+                val iw = img.widthRatio.coerceIn(0.1f, 0.9f)
+                val ih = (iw * rawAspect).coerceIn(0.08f, 0.85f)
+                if (ix < minX) minX = ix
+                if (ix + iw > maxX) maxX = (ix + iw).coerceAtMost(1f)
+                if (iy < minY) minY = iy
+                if (iy + ih > maxY) maxY = (iy + ih).coerceAtMost(1f)
+            }
+
+            if (!hasContent) {
+                return DrawingSceneViewport(0f, 0.25f, 1f, 0.5f, (rawAspect / 0.5f).coerceIn(1.1f, 1.8f))
+            }
+
+            val padX = 0.055f
+            val padY = 0.045f
+            var left = (minX - padX).coerceIn(0f, 1f)
+            val right = (maxX + padX).coerceIn(0f, 1f)
+            var top = (minY - padY).coerceIn(0f, 1f)
+            val bottom = (maxY + padY).coerceIn(0f, 1f)
+
+            var spanX = (right - left).coerceAtLeast(0.42f).coerceAtMost(1f)
+            var spanY = (bottom - top).coerceAtLeast(0.22f).coerceAtMost(1f)
+
+            val cx = ((left + right) * 0.5f).coerceIn(spanX * 0.5f, 1f - spanX * 0.5f)
+            val cy = ((top + bottom) * 0.5f).coerceIn(spanY * 0.5f, 1f - spanY * 0.5f)
+            left = cx - spanX * 0.5f
+            top = cy - spanY * 0.5f
+
+            val naturalAspect = (spanX * rawAspect) / spanY
+            val minTargetAspect = 1.0f
+            val maxTargetAspect = 2.35f
+
+            if (naturalAspect < minTargetAspect) {
+                val desiredSpanX = (spanY * minTargetAspect) / rawAspect
+                if (desiredSpanX <= 1f) {
+                    spanX = desiredSpanX
+                    left = (cx - spanX * 0.5f).coerceIn(0f, 1f - spanX)
+                } else {
+                    spanX = desiredSpanX
+                    left = 0.5f - spanX * 0.5f
+                }
+            } else if (naturalAspect > maxTargetAspect) {
+                val desiredSpanY = ((spanX * rawAspect) / maxTargetAspect).coerceAtMost(1f)
+                spanY = desiredSpanY
+                top = (cy - spanY * 0.5f).coerceIn(0f, 1f - spanY)
+            }
+
+            val finalAspect = ((spanX * rawAspect) / spanY).coerceIn(0.92f, maxTargetAspect)
+            return DrawingSceneViewport(
+                left = left,
+                top = top,
+                spanX = spanX,
+                spanY = spanY,
+                boxAspectRatio = finalAspect
+            )
+        }
+    }
+}
+
 /**
  * Not içine kaydedilmiş çizimi pürüzsüz gösterir. Offscreen layer sayesinde ince silgi darbeleri şeffaf kalır.
  */
@@ -175,18 +278,19 @@ fun DrawingThumbnailPreview(
     modifier: Modifier = Modifier,
     isSelected: Boolean = false
 ) {
+    val viewport = remember(scene) { DrawingSceneViewport.compute(scene) }
     val borderStroke = if (isSelected) {
-        1.8.dp to Color(0xFFF5B800)
+        1.6.dp to Color(0xFFF5B800)
     } else {
         0.6.dp to Color(0xFFE2E8F0)
     }
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(scene.canvasAspectRatio.coerceIn(0.65f, 1.45f))
-            .clip(RoundedCornerShape(14.dp))
+            .aspectRatio(viewport.boxAspectRatio)
+            .clip(RoundedCornerShape(12.dp))
             .background(Color.White)
-            .border(borderStroke.first, borderStroke.second, RoundedCornerShape(14.dp))
+            .border(borderStroke.first, borderStroke.second, RoundedCornerShape(12.dp))
     ) {
         if (scene.showDotGrid) {
             DrawingDotGridCanvas(modifier = Modifier.fillMaxSize())
@@ -194,16 +298,20 @@ fun DrawingThumbnailPreview(
 
         val wPx = with(LocalDensity.current) { maxWidth.toPx() }
         val hPx = with(LocalDensity.current) { maxHeight.toPx() }
+        val contentScale = (maxWidth.value / (360f * viewport.spanX)).coerceIn(0.38f, 1.20f)
 
         scene.images.forEach { img ->
-            val imgWidthDp = maxWidth * img.widthRatio
+            val imgWidthDp = maxWidth * (img.widthRatio / viewport.spanX)
             AsyncImage(
                 model = img.uri,
                 contentDescription = "Çizim Görseli",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .offset {
-                        IntOffset((img.normX * wPx).roundToInt(), (img.normY * hPx).roundToInt())
+                        IntOffset(
+                            (viewport.mapX(img.normX) * wPx).roundToInt(),
+                            (viewport.mapY(img.normY) * hPx).roundToInt()
+                        )
                     }
                     .width(imgWidthDp)
                     .aspectRatio(1f)
@@ -216,7 +324,12 @@ fun DrawingThumbnailPreview(
                 .fillMaxSize()
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         ) {
-            drawStrokesScene(scene.strokes, size)
+            drawStrokesScene(
+                strokes = scene.strokes,
+                canvasSize = size,
+                viewport = viewport,
+                strokeWidthScale = contentScale
+            )
         }
 
         scene.textBoxes.forEach { box ->
@@ -224,13 +337,16 @@ fun DrawingThumbnailPreview(
                 text = box.text,
                 style = TextStyle(
                     fontFamily = LocalTurkishFontFamily.current,
-                    fontSize = (box.fontSizeSp * 0.85f).sp,
+                    fontSize = (box.fontSizeSp * contentScale).coerceIn(9f, 40f).sp,
                     color = parseHexColorOrDefault(box.colorHex, Color(0xFF0F172A)),
                     fontWeight = FontWeight.Medium
                 ),
                 modifier = Modifier
                     .offset {
-                        IntOffset((box.normX * wPx).roundToInt(), (box.normY * hPx).roundToInt())
+                        IntOffset(
+                            (viewport.mapX(box.normX) * wPx).roundToInt(),
+                            (viewport.mapY(box.normY) * hPx).roundToInt()
+                        )
                     }
                     .graphicsLayer { rotationZ = box.rotationDeg }
             )
@@ -660,7 +776,7 @@ fun NotesDrawingCanvasOverlay(
                 }
             }
 
-            // ÜST ŞEFFAF ARAÇ ÇUBUĞU (Geri Al, Yinele  |  Temizle, Tam Ekran [ • ], Onayla ✓ - Çizimler arkasından geçebilir)
+            // ÜST ŞEFFAF ARAÇ ÇUBUĞU (Sol: Geri Al, Yinele  |  Sağ: Tam Ekran [ • ], Kırmızı Sil, Yeşil Onayla ✓)
             if (!isFullscreenFocus) {
                 Row(
                     modifier = Modifier
@@ -672,7 +788,10 @@ fun NotesDrawingCanvasOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         Box(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -687,12 +806,31 @@ fun NotesDrawingCanvasOverlay(
                                 .testTag("drawing_undo_btn"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Undo,
-                                contentDescription = "Geri Al",
-                                tint = if (undoStack.isNotEmpty()) Color(0xFF1E293B) else Color(0xFFCBD5E1),
-                                modifier = Modifier.size(22.dp)
-                            )
+                            val undoColor = if (undoStack.isNotEmpty()) Color(0xFF2C2C2C) else Color(0xFFCBD5E1)
+                            Canvas(modifier = Modifier.size(22.dp)) {
+                                val w = size.width
+                                val h = size.height
+                                val st = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                drawPath(
+                                    path = Path().apply {
+                                        moveTo(w * 0.72f, h * 0.78f)
+                                        lineTo(w * 0.72f, h * 0.48f)
+                                        quadraticTo(w * 0.72f, h * 0.30f, w * 0.54f, h * 0.30f)
+                                        lineTo(w * 0.24f, h * 0.30f)
+                                    },
+                                    color = undoColor,
+                                    style = st
+                                )
+                                drawPath(
+                                    path = Path().apply {
+                                        moveTo(w * 0.40f, h * 0.14f)
+                                        lineTo(w * 0.24f, h * 0.30f)
+                                        lineTo(w * 0.40f, h * 0.46f)
+                                    },
+                                    color = undoColor,
+                                    style = st
+                                )
+                            }
                         }
                         Box(
                             modifier = Modifier
@@ -708,40 +846,35 @@ fun NotesDrawingCanvasOverlay(
                                 .testTag("drawing_redo_btn"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Redo,
-                                contentDescription = "Yinele",
-                                tint = if (redoStack.isNotEmpty()) Color(0xFF1E293B) else Color(0xFFCBD5E1),
-                                modifier = Modifier.size(22.dp)
-                            )
+                            val redoColor = if (redoStack.isNotEmpty()) Color(0xFF2C2C2C) else Color(0xFFCBD5E1)
+                            Canvas(modifier = Modifier.size(22.dp)) {
+                                val w = size.width
+                                val h = size.height
+                                val st = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                drawPath(
+                                    path = Path().apply {
+                                        moveTo(w * 0.28f, h * 0.78f)
+                                        lineTo(w * 0.28f, h * 0.48f)
+                                        quadraticTo(w * 0.28f, h * 0.30f, w * 0.46f, h * 0.30f)
+                                        lineTo(w * 0.76f, h * 0.30f)
+                                    },
+                                    color = redoColor,
+                                    style = st
+                                )
+                                drawPath(
+                                    path = Path().apply {
+                                        moveTo(w * 0.60f, h * 0.14f)
+                                        lineTo(w * 0.76f, h * 0.30f)
+                                        lineTo(w * 0.60f, h * 0.46f)
+                                    },
+                                    color = redoColor,
+                                    style = st
+                                )
+                            }
                         }
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (!scene.isEmpty) {
-                            Box(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        dismissPopups()
-                                        pushUndoSnapshot(scene)
-                                        scene = scene.copy(strokes = emptyList(), textBoxes = emptyList(), images = emptyList())
-                                    }
-                                    .testTag("drawing_clear_btn"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.DeleteSweep,
-                                    contentDescription = "Tuvali Temizle",
-                                    tint = Color(0xFF475569),
-                                    modifier = Modifier.size(21.dp)
-                                )
-                            }
-                        } else {
-                            Box(modifier = Modifier.size(0.dp).testTag("drawing_clear_btn"))
-                        }
-
                         Box(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -754,30 +887,65 @@ fun NotesDrawingCanvasOverlay(
                                 .testTag("drawing_fullscreen_btn"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Canvas(modifier = Modifier.size(20.dp)) {
+                            Canvas(modifier = Modifier.size(21.dp)) {
                                 val w = size.width
                                 val h = size.height
-                                val stroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                                val c = Color(0xFF1E293B)
+                                val stroke = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                val c = Color(0xFF2C2C2C)
                                 drawPath(
                                     path = Path().apply {
-                                        moveTo(w * 0.14f, h * 0.42f)
+                                        moveTo(w * 0.14f, h * 0.44f)
                                         lineTo(w * 0.14f, h * 0.14f)
-                                        lineTo(w * 0.42f, h * 0.14f)
+                                        lineTo(w * 0.44f, h * 0.14f)
                                     },
                                     color = c,
                                     style = stroke
                                 )
                                 drawPath(
                                     path = Path().apply {
-                                        moveTo(w * 0.86f, h * 0.58f)
+                                        moveTo(w * 0.86f, h * 0.56f)
                                         lineTo(w * 0.86f, h * 0.86f)
-                                        lineTo(w * 0.58f, h * 0.86f)
+                                        lineTo(w * 0.56f, h * 0.86f)
                                     },
                                     color = c,
                                     style = stroke
                                 )
-                                drawCircle(color = c, radius = 1.9.dp.toPx(), center = Offset(w * 0.5f, h * 0.5f))
+                                drawCircle(color = c, radius = 2.1.dp.toPx(), center = Offset(w * 0.5f, h * 0.5f))
+                            }
+                        }
+
+                        // Sağ üstte yan yana: Kırmızı Silme + Yeşil Kaydet Tiki
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable(enabled = !scene.isEmpty) {
+                                    dismissPopups()
+                                    pushUndoSnapshot(scene)
+                                    scene = scene.copy(strokes = emptyList(), textBoxes = emptyList(), images = emptyList())
+                                }
+                                .testTag("drawing_clear_btn"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val deleteRed = if (!scene.isEmpty) Color(0xFFEF4444) else Color(0xFFEF4444).copy(alpha = 0.40f)
+                            Canvas(modifier = Modifier.size(21.dp)) {
+                                val w = size.width
+                                val h = size.height
+                                val st = Stroke(width = 1.85.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                drawLine(deleteRed, Offset(w * 0.18f, h * 0.28f), Offset(w * 0.82f, h * 0.28f), st.width, StrokeCap.Round)
+                                drawLine(deleteRed, Offset(w * 0.37f, h * 0.16f), Offset(w * 0.63f, h * 0.16f), st.width, StrokeCap.Round)
+                                drawPath(
+                                    path = Path().apply {
+                                        moveTo(w * 0.27f, h * 0.28f)
+                                        lineTo(w * 0.32f, h * 0.82f)
+                                        quadraticTo(w * 0.33f, h * 0.86f, w * 0.38f, h * 0.86f)
+                                        lineTo(w * 0.62f, h * 0.86f)
+                                        quadraticTo(w * 0.67f, h * 0.86f, w * 0.68f, h * 0.82f)
+                                        lineTo(w * 0.73f, h * 0.28f)
+                                    },
+                                    color = deleteRed,
+                                    style = st
+                                )
                             }
                         }
 
@@ -788,19 +956,28 @@ fun NotesDrawingCanvasOverlay(
                                 .clickable {
                                     dismissPopups()
                                     val aspect = if (canvasSizePx.height > 0) {
-                                        (canvasSizePx.width.toFloat() / canvasSizePx.height.toFloat()).coerceIn(0.65f, 1.45f)
+                                        (canvasSizePx.width.toFloat() / canvasSizePx.height.toFloat()).coerceIn(0.35f, 2.2f)
                                     } else 1.0f
                                     onConfirm(scene.copy(canvasAspectRatio = aspect))
                                 }
                                 .testTag("drawing_confirm_btn"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "Çizimi Kaydet",
-                                tint = Color(0xFF1E293B),
-                                modifier = Modifier.size(24.dp)
-                            )
+                            val saveGreen = Color(0xFF16A34A)
+                            Canvas(modifier = Modifier.size(23.dp)) {
+                                val w = size.width
+                                val h = size.height
+                                val st = Stroke(width = 2.0.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                drawPath(
+                                    path = Path().apply {
+                                        moveTo(w * 0.14f, h * 0.54f)
+                                        lineTo(w * 0.40f, h * 0.80f)
+                                        lineTo(w * 0.86f, h * 0.22f)
+                                    },
+                                    color = saveGreen,
+                                    style = st
+                                )
+                            }
                         }
                     }
                 }
@@ -1034,7 +1211,6 @@ fun NotesDrawingCanvasOverlay(
                                     isSelected = scene.showDotGrid,
                                     onClick = {
                                         scene = scene.copy(showDotGrid = true)
-                                        ElementVisibilityManager.setNotesDotGridVisible(context, true)
                                         showBgModePopup = false
                                     }
                                 )
@@ -1044,7 +1220,6 @@ fun NotesDrawingCanvasOverlay(
                                     isSelected = !scene.showDotGrid,
                                     onClick = {
                                         scene = scene.copy(showDotGrid = false)
-                                        ElementVisibilityManager.setNotesDotGridVisible(context, false)
                                         showBgModePopup = false
                                     }
                                 )
@@ -2346,11 +2521,13 @@ private fun DrawScope.drawStrokesScene(
     strokes: List<DrawingStrokeData>,
     canvasSize: Size,
     magnetPullIds: Set<String> = emptySet(),
-    magnetPoint: Offset? = null
+    magnetPoint: Offset? = null,
+    viewport: DrawingSceneViewport = DrawingSceneViewport.FULL,
+    strokeWidthScale: Float = 1f
 ) {
     strokes.forEach { stroke ->
         val pullTarget = if (stroke.id in magnetPullIds) magnetPoint else null
-        drawSingleStroke(stroke, canvasSize, pullTarget)
+        drawSingleStroke(stroke, canvasSize, pullTarget, viewport, strokeWidthScale)
     }
 }
 
@@ -2492,14 +2669,15 @@ private object BrushWatercolorBrushes {
 private fun buildSmoothStrokePath(
     points: List<DrawingPointData>,
     canvasSize: Size,
-    magnetPullTo: Offset?
+    magnetPullTo: Offset?,
+    viewport: DrawingSceneViewport = DrawingSceneViewport.FULL
 ): Path {
     val path = Path()
     if (points.isEmpty()) return path
 
     fun mappedOffset(pt: DrawingPointData): Offset {
-        val px = pt.x * canvasSize.width
-        val py = pt.y * canvasSize.height
+        val px = viewport.mapX(pt.x) * canvasSize.width
+        val py = viewport.mapY(pt.y) * canvasSize.height
         return if (magnetPullTo != null) {
             Offset(px + (magnetPullTo.x - px) * 0.35f, py + (magnetPullTo.y - py) * 0.35f)
         } else {
@@ -2529,13 +2707,14 @@ private fun buildSmoothStrokePath(
 private fun sampleSmoothStrokePoints(
     points: List<DrawingPointData>,
     canvasSize: Size,
-    magnetPullTo: Offset?
+    magnetPullTo: Offset?,
+    viewport: DrawingSceneViewport = DrawingSceneViewport.FULL
 ): List<Offset> {
     if (points.isEmpty()) return emptyList()
 
     fun mappedOffset(pt: DrawingPointData): Offset {
-        val px = pt.x * canvasSize.width
-        val py = pt.y * canvasSize.height
+        val px = viewport.mapX(pt.x) * canvasSize.width
+        val py = viewport.mapY(pt.y) * canvasSize.height
         return if (magnetPullTo != null) {
             Offset(px + (magnetPullTo.x - px) * 0.35f, py + (magnetPullTo.y - py) * 0.35f)
         } else {
@@ -2583,12 +2762,14 @@ private fun sampleSmoothStrokePoints(
 private fun DrawScope.drawSingleStroke(
     stroke: DrawingStrokeData,
     canvasSize: Size,
-    magnetPullTo: Offset?
+    magnetPullTo: Offset?,
+    viewport: DrawingSceneViewport = DrawingSceneViewport.FULL,
+    strokeWidthScale: Float = 1f
 ) {
     if (stroke.points.isEmpty()) return
-    val widthPx = stroke.strokeWidthDp.dp.toPx()
+    val widthPx = (stroke.strokeWidthDp * strokeWidthScale).dp.toPx()
     if (stroke.isEraserStroke) {
-        val path = buildSmoothStrokePath(stroke.points, canvasSize, magnetPullTo)
+        val path = buildSmoothStrokePath(stroke.points, canvasSize, magnetPullTo, viewport)
         drawPath(
             path = path,
             color = Color.Transparent,
@@ -2602,7 +2783,7 @@ private fun DrawScope.drawSingleStroke(
     val baseColor = parseHexColorOrDefault(stroke.colorHex, Color(0xFF1E293B))
 
     if (stroke.tool == DrawingPenTool.PENCIL) {
-        val path = buildSmoothStrokePath(stroke.points, canvasSize, magnetPullTo)
+        val path = buildSmoothStrokePath(stroke.points, canvasSize, magnetPullTo, viewport)
         val tintOpaque = ColorFilter.tint(baseColor.copy(alpha = 1f), BlendMode.SrcIn)
         val thinBoost = if (stroke.strokeWidthDp <= 3.0f) 1.12f else 1.0f
 
@@ -2631,7 +2812,7 @@ private fun DrawScope.drawSingleStroke(
             colorFilter = tintOpaque
         )
     } else if (stroke.tool == DrawingPenTool.BRUSH) {
-        val path = buildSmoothStrokePath(stroke.points, canvasSize, magnetPullTo)
+        val path = buildSmoothStrokePath(stroke.points, canvasSize, magnetPullTo, viewport)
         val tintOpaque = ColorFilter.tint(baseColor.copy(alpha = 1f), BlendMode.SrcIn)
         val thinBoost = if (stroke.strokeWidthDp <= 6.0f) 1.15f else 1.0f
 
@@ -2669,7 +2850,7 @@ private fun DrawScope.drawSingleStroke(
         )
     } else if (stroke.tool == DrawingPenTool.HIGHLIGHTER) {
         // Kesik (chisel) fosforlu kalem ucu: +38° eğimli kesik şerit, tek çizgide kendi üstüne koyulaşmaz
-        val sampled = sampleSmoothStrokePoints(stroke.points, canvasSize, magnetPullTo)
+        val sampled = sampleSmoothStrokePoints(stroke.points, canvasSize, magnetPullTo, viewport)
         if (sampled.isEmpty()) return
 
         val chiselAngleRad = 0.66f // ~38°, sağa-aşağı (\) eğimli gerçek fosforlu kalem kesik ucu
@@ -2771,8 +2952,8 @@ private fun DrawScope.drawSingleStroke(
     } else if (stroke.tool == DrawingPenTool.FOUNTAIN) {
         // Dolma kalem: hız/dönüşe duyarlı değişken uç kalınlığı + başlangıç/bitişte mürekkep birikmesi, tek Path ile pürüzsüz dolgu
         val mapped = stroke.points.map { pt ->
-            val px = pt.x * canvasSize.width
-            val py = pt.y * canvasSize.height
+            val px = viewport.mapX(pt.x) * canvasSize.width
+            val py = viewport.mapY(pt.y) * canvasSize.height
             if (magnetPullTo != null) {
                 Offset(px + (magnetPullTo.x - px) * 0.35f, py + (magnetPullTo.y - py) * 0.35f)
             } else {
@@ -2899,7 +3080,7 @@ private fun DrawScope.drawSingleStroke(
             style = Fill
         )
     } else {
-        val path = buildSmoothStrokePath(stroke.points, canvasSize, magnetPullTo)
+        val path = buildSmoothStrokePath(stroke.points, canvasSize, magnetPullTo, viewport)
         drawPath(
             path = path,
             color = baseColor.copy(alpha = effectiveAlpha),
@@ -2937,8 +3118,8 @@ fun saveDrawingSceneToGallery(
 ): Boolean {
     return try {
         val width = 1080
-        val aspect = scene.canvasAspectRatio.coerceIn(0.65f, 1.45f)
-        val height = (width / aspect).roundToInt().coerceIn(720, 1800)
+        val aspect = scene.canvasAspectRatio.coerceIn(0.40f, 2.0f)
+        val height = (width / aspect).roundToInt().coerceIn(720, 2200)
 
         val outBmp = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
         val outCanvas = android.graphics.Canvas(outBmp)

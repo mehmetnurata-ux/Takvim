@@ -96,6 +96,7 @@ fun FloatingSideMenu(
     autoHideOnEdge: Boolean = true,
     pauseAutoHide: Boolean = false,
     autoHideDelayMs: Long = 5_000L,
+    preferEdgeStrip: Boolean = false,
     topActions: List<SideMenuItem> = emptyList(),
     onTopActionClick: (SideMenuItem) -> Unit = {},
     customOrderIds: List<String> = emptyList()
@@ -132,11 +133,22 @@ fun FloatingSideMenu(
         isDragging,
         showHandle,
         autoHideOnEdge,
+        preferEdgeStrip,
         pauseAutoHide,
         autoHideDelayMs,
         interactionTick
     ) {
-        if (!showHandle || !autoHideOnEdge || isExpanded) {
+        if (!showHandle || isExpanded) {
+            if (isEdgeCollapsed) isEdgeCollapsed = false
+            return@LaunchedEffect
+        }
+        if (preferEdgeStrip) {
+            if (!isDragging && !isEdgeCollapsed) {
+                isEdgeCollapsed = true
+            }
+            return@LaunchedEffect
+        }
+        if (!autoHideOnEdge) {
             if (isEdgeCollapsed) isEdgeCollapsed = false
             return@LaunchedEffect
         }
@@ -230,7 +242,7 @@ fun FloatingSideMenu(
 
             // 1. NORMAL DAİRE TUTAMAÇ (ilk 5 saniye veya ayar kapalıyken)
             AnimatedVisibility(
-                visible = !autoHideOnEdge || !isEdgeCollapsed,
+                visible = !preferEdgeStrip && (!autoHideOnEdge || !isEdgeCollapsed),
                 enter = fadeIn() + slideInHorizontally { w -> if (resolvedIsOnLeft) -w else w },
                 exit = fadeOut() + slideOutHorizontally { w -> if (resolvedIsOnLeft) -w else w },
                 modifier = Modifier.offset {
@@ -357,7 +369,7 @@ fun FloatingSideMenu(
             val viewConfig = LocalViewConfiguration.current
 
             AnimatedVisibility(
-                visible = autoHideOnEdge && isEdgeCollapsed,
+                visible = (autoHideOnEdge || preferEdgeStrip) && isEdgeCollapsed,
                 enter = fadeIn() + slideInHorizontally { w -> if (resolvedIsOnLeft) -w else w },
                 exit = fadeOut() + slideOutHorizontally { w -> if (resolvedIsOnLeft) -w else w },
                 modifier = Modifier.offset {
