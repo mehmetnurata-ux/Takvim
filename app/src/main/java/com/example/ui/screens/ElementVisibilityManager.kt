@@ -82,7 +82,6 @@ object ElementVisibilityManager {
         private set
 
     // Okuma Sayfası Öğeleri
-    var showEditButton by mutableStateOf(true)
     var showDeleteButton by mutableStateOf(true)
     var showFilterButton by mutableStateOf(true)
     var showCategoryButton by mutableStateOf(true)
@@ -92,6 +91,7 @@ object ElementVisibilityManager {
     var showFontSizePill by mutableStateOf(true)
     var showAlignmentPill by mutableStateOf(true)
     var keepScreenOnDuringReading by mutableStateOf(false)
+    var showNotesBottomBar by mutableStateOf(true)
 
     // Kart Görünümü Öğeleri
     var showCustomCoverImages by mutableStateOf(true)
@@ -271,7 +271,6 @@ object ElementVisibilityManager {
         val rawAdvancedStyle = prefs.getString("advanced_toolbar_style", "style_dark_glass") ?: "style_dark_glass"
         advancedToolbarStyle = if (rawAdvancedStyle == "style_light_modern" || rawAdvancedStyle == "style_default") "style_dark_glass" else rawAdvancedStyle
         enableDragAndDrop = prefs.getBoolean("enable_drag_and_drop", true)
-        showEditButton = prefs.getBoolean("reader_show_edit", true)
         showDeleteButton = prefs.getBoolean("reader_show_delete", true)
         showFilterButton = prefs.getBoolean("reader_show_filter", true)
         showCategoryButton = prefs.getBoolean("reader_show_category", true)
@@ -281,6 +280,7 @@ object ElementVisibilityManager {
         showFontSizePill = prefs.getBoolean("reader_show_font_size", true)
         showAlignmentPill = prefs.getBoolean("reader_show_alignment_pill", true)
         keepScreenOnDuringReading = prefs.getBoolean("reader_keep_screen_on", false)
+        showNotesBottomBar = prefs.getBoolean("notes_show_bottom_bar", true)
 
         showCustomCoverImages = prefs.getBoolean("card_show_custom_cover_images", true)
         showCardTitle = prefs.getBoolean("card_show_title", true)
@@ -401,11 +401,6 @@ object ElementVisibilityManager {
         CardAppearanceTarget.RECORDS -> "records_"
     }
 
-    fun setEditButtonVisible(context: Context, visible: Boolean) {
-        showEditButton = visible
-        save(context, "reader_show_edit", visible)
-    }
-
     fun setDeleteButtonVisible(context: Context, visible: Boolean) {
         showDeleteButton = visible
         save(context, "reader_show_delete", visible)
@@ -449,6 +444,11 @@ object ElementVisibilityManager {
     fun updateKeepScreenOnDuringReading(context: Context, enabled: Boolean) {
         keepScreenOnDuringReading = enabled
         save(context, "reader_keep_screen_on", enabled)
+    }
+
+    fun setNotesBottomBarVisible(context: Context, visible: Boolean) {
+        showNotesBottomBar = visible
+        save(context, "notes_show_bottom_bar", visible)
     }
 
     fun setCustomCoverImagesVisible(context: Context, visible: Boolean) {

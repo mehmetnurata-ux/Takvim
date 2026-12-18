@@ -74,10 +74,13 @@ import com.example.ui.screens.UnifiedSearchResult
 import com.example.ui.screens.UnifiedSearchResultsScreen
 import com.example.util.SearchEngine
 import com.example.ui.components.ActiveReaderToolsController
+import com.example.ui.notes.ActiveNotesToolsController
+import com.example.ui.notes.NotesToolKind
 import com.example.ui.quickaccess.DelailulQuickAccessCatalog
 import com.example.ui.quickaccess.FloatingQuickAccessBar
 import com.example.ui.quickaccess.FloatingSideMenu
 import com.example.ui.quickaccess.PinnedSideMenuEntry
+import com.example.ui.quickaccess.QUICK_ACTION_NOTES_TOOLS_SET_ID
 import com.example.ui.quickaccess.QUICK_ACTION_READER_TOOLS_SET_ID
 import com.example.ui.quickaccess.QuickAccessPreferencesManager
 import com.example.ui.quickaccess.QuickActionPickerOverlay
@@ -2247,6 +2250,26 @@ fun MainApp(
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }
+                    item.id.startsWith("tool_note_") -> {
+                        val kind = when (item.id) {
+                            "tool_note_voice" -> NotesToolKind.VOICE
+                            "tool_note_image" -> NotesToolKind.IMAGE
+                            "tool_note_draw" -> NotesToolKind.DRAWING
+                            "tool_note_checklist" -> NotesToolKind.CHECKLIST
+                            "tool_note_format" -> NotesToolKind.TEXT_FORMAT
+                            "tool_note_add_heading" -> NotesToolKind.ADD_HEADING
+                            "tool_note_add_text" -> NotesToolKind.ADD_NOTE
+                            else -> null
+                        }
+                        if (kind != null) {
+                            if (!ActiveNotesToolsController.isNotesOpen) {
+                                ActiveNotesToolsController.triggerTool(kind)
+                                openCoreCard(com.example.dream.DreamCalendarManager.todayCardNumber())
+                            } else {
+                                ActiveNotesToolsController.triggerTool(kind)
+                            }
+                        }
+                    }
                     item.id.startsWith("set_") -> {
                         val settingId = item.id.removePrefix("set_")
                         val targetCategory = defaultSettingCategories.firstOrNull { it.id == settingId }
@@ -2390,9 +2413,6 @@ fun MainApp(
                         "qa_resume_reading" -> {
                             resumeLastRead()
                         }
-                        "qa_in_reader_search" -> {
-                            ActiveReaderToolsController.requestInReaderSearch()
-                        }
                         "qa_records" -> {
                             searchQuery = ""
                             isCanvasSearchBarOpen = false
@@ -2467,6 +2487,35 @@ fun MainApp(
                         }
                         QUICK_ACTION_READER_TOOLS_SET_ID -> {
                             isSideMenuExpanded = false
+                        }
+                        QUICK_ACTION_NOTES_TOOLS_SET_ID -> {
+                            isSideMenuExpanded = false
+                        }
+                        "qa_note_voice",
+                        "qa_note_image",
+                        "qa_note_draw",
+                        "qa_note_checklist",
+                        "qa_note_format",
+                        "qa_note_heading",
+                        "qa_note_note" -> {
+                            val kind = when (action.id) {
+                                "qa_note_voice" -> NotesToolKind.VOICE
+                                "qa_note_image" -> NotesToolKind.IMAGE
+                                "qa_note_draw" -> NotesToolKind.DRAWING
+                                "qa_note_checklist" -> NotesToolKind.CHECKLIST
+                                "qa_note_format" -> NotesToolKind.TEXT_FORMAT
+                                "qa_note_heading" -> NotesToolKind.ADD_HEADING
+                                "qa_note_note" -> NotesToolKind.ADD_NOTE
+                                else -> null
+                            }
+                            if (kind != null) {
+                                if (!ActiveNotesToolsController.isNotesOpen) {
+                                    ActiveNotesToolsController.triggerTool(kind)
+                                    openCoreCard(com.example.dream.DreamCalendarManager.todayCardNumber())
+                                } else {
+                                    ActiveNotesToolsController.triggerTool(kind)
+                                }
+                            }
                         }
                         "qa_side_menu_settings" -> {
                             selectedCardForReader = -1

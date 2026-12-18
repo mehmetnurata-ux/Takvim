@@ -43,16 +43,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FormatLineSpacing
 import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Title
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -104,6 +111,8 @@ import com.example.ui.components.ActiveReaderToolsController
 import com.example.ui.components.REFERENCE_PAGINATION_FONT_SIZE_PX
 import com.example.ui.components.ReaderContentMode
 import com.example.ui.components.ReaderToolKind
+import com.example.ui.notes.ActiveNotesToolsController
+import com.example.ui.notes.NotesToolKind
 import com.example.ui.theme.LocalTurkishFontFamily
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -187,6 +196,16 @@ private fun iconForReaderTool(tool: ReaderToolKind): ImageVector = when (tool) {
     ReaderToolKind.KEEP_SCREEN_ON -> Icons.Default.LightMode
 }
 
+private fun iconForNotesTool(tool: NotesToolKind): ImageVector = when (tool) {
+    NotesToolKind.VOICE -> Icons.Default.GraphicEq
+    NotesToolKind.IMAGE -> Icons.Default.AddPhotoAlternate
+    NotesToolKind.DRAWING -> Icons.Default.Draw
+    NotesToolKind.CHECKLIST -> Icons.Default.CheckBox
+    NotesToolKind.TEXT_FORMAT -> Icons.Default.TextFields
+    NotesToolKind.ADD_HEADING -> Icons.Default.Title
+    NotesToolKind.ADD_NOTE -> Icons.Default.EditNote
+}
+
 private fun Modifier.verticalUpwardsLayout(): Modifier = this.layout { measurable, constraints ->
     val rotatedConstraints = constraints.copy(
         minWidth = constraints.minHeight,
@@ -245,8 +264,9 @@ fun FloatingQuickAccessBar(
 
     val isReaderToolsOpen = ActiveReaderToolsController.isReaderOpen
     val isToolsFlyoutOpen = isReaderToolsOpen && ActiveReaderToolsController.isToolsFlyoutOpen
+    val isNotesToolsFlyoutOpen = ActiveNotesToolsController.isToolsFlyoutOpen
     val activeAdjustmentTool = if (isReaderToolsOpen) ActiveReaderToolsController.activeAdjustmentTool else null
-    val effectivePauseAutoHide = pauseAutoHide || isToolsFlyoutOpen || activeAdjustmentTool != null
+    val effectivePauseAutoHide = pauseAutoHide || isToolsFlyoutOpen || isNotesToolsFlyoutOpen || activeAdjustmentTool != null
 
     LaunchedEffect(
         prefsManager.isQuickBarVisible,
@@ -419,11 +439,14 @@ fun FloatingQuickAccessBar(
             val isBarVisibleNow = !(isEdgeMode && effectiveIsVertical && autoHideOnEdge && isEdgeCollapsed)
             val toolsSlotIndex = activeItems.indexOfFirst { it.id == QUICK_ACTION_READER_TOOLS_SET_ID }
             val isFlyoutVisibleNow = isToolsFlyoutOpen && toolsSlotIndex >= 0 && !isDragging && isBarVisibleNow
+            val notesToolsSlotIndex = activeItems.indexOfFirst { it.id == QUICK_ACTION_NOTES_TOOLS_SET_ID }
+            val isNotesFlyoutVisibleNow = isNotesToolsFlyoutOpen && notesToolsSlotIndex >= 0 && !isDragging && isBarVisibleNow
 
-            // 0A. 5'Lİ OKUMA ARAÇLARI KUTUSU DIŞ TIKLAMA & GERİ TUŞU YAKALAYICI
-            if (isFlyoutVisibleNow) {
+            // 0A. 5'Lİ OKUMA / NOT ARAÇLARI KUTUSU DIŞ TIKLAMA & GERİ TUŞU YAKALAYICI
+            if (isFlyoutVisibleNow || isNotesFlyoutVisibleNow) {
                 BackHandler {
                     ActiveReaderToolsController.isToolsFlyoutOpen = false
+                    ActiveNotesToolsController.isToolsFlyoutOpen = false
                 }
                 Box(
                     modifier = Modifier
@@ -432,7 +455,10 @@ fun FloatingQuickAccessBar(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                            onClick = { ActiveReaderToolsController.isToolsFlyoutOpen = false }
+                            onClick = {
+                                ActiveReaderToolsController.isToolsFlyoutOpen = false
+                                ActiveNotesToolsController.isToolsFlyoutOpen = false
+                            }
                         )
                 )
             }
@@ -484,6 +510,7 @@ fun FloatingQuickAccessBar(
                             detectDragGestures(
                                 onDragStart = {
                                     ActiveReaderToolsController.isToolsFlyoutOpen = false
+                                    ActiveNotesToolsController.isToolsFlyoutOpen = false
                                     val liveDrawerH = latestBottomDrawerHeightProvider()
                                     val liveBottomInset = latestResolveBottomSafeInset(liveDrawerH)
                                     val liveDockInset = latestResolveBottomDockInset(liveDrawerH)
@@ -590,10 +617,19 @@ fun FloatingQuickAccessBar(
                                         palette = palette,
                                         onClick = {
                                             interactionTick++
-                                            if (item.id == QUICK_ACTION_READER_TOOLS_SET_ID) {
-                                                ActiveReaderToolsController.toggleFlyout()
-                                            } else {
-                                                ActiveReaderToolsController.isToolsFlyoutOpen = false
+                                            when (item.id) {
+                                                QUICK_ACTION_READER_TOOLS_SET_ID -> {
+                                                    ActiveNotesToolsController.isToolsFlyoutOpen = false
+                                                    ActiveReaderToolsController.toggleFlyout()
+                                                }
+                                                QUICK_ACTION_NOTES_TOOLS_SET_ID -> {
+                                                    ActiveReaderToolsController.isToolsFlyoutOpen = false
+                                                    ActiveNotesToolsController.isToolsFlyoutOpen = !ActiveNotesToolsController.isToolsFlyoutOpen
+                                                }
+                                                else -> {
+                                                    ActiveReaderToolsController.isToolsFlyoutOpen = false
+                                                    ActiveNotesToolsController.isToolsFlyoutOpen = false
+                                                }
                                             }
                                             onItemClick(item)
                                         }
@@ -629,10 +665,19 @@ fun FloatingQuickAccessBar(
                                         palette = palette,
                                         onClick = {
                                             interactionTick++
-                                            if (item.id == QUICK_ACTION_READER_TOOLS_SET_ID) {
-                                                ActiveReaderToolsController.toggleFlyout()
-                                            } else {
-                                                ActiveReaderToolsController.isToolsFlyoutOpen = false
+                                            when (item.id) {
+                                                QUICK_ACTION_READER_TOOLS_SET_ID -> {
+                                                    ActiveNotesToolsController.isToolsFlyoutOpen = false
+                                                    ActiveReaderToolsController.toggleFlyout()
+                                                }
+                                                QUICK_ACTION_NOTES_TOOLS_SET_ID -> {
+                                                    ActiveReaderToolsController.isToolsFlyoutOpen = false
+                                                    ActiveNotesToolsController.isToolsFlyoutOpen = !ActiveNotesToolsController.isToolsFlyoutOpen
+                                                }
+                                                else -> {
+                                                    ActiveReaderToolsController.isToolsFlyoutOpen = false
+                                                    ActiveNotesToolsController.isToolsFlyoutOpen = false
+                                                }
                                             }
                                             onItemClick(item)
                                         }
@@ -854,6 +899,232 @@ fun FloatingQuickAccessBar(
                                     )
                                 }
                                 if (idx < flyoutTools.lastIndex) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.dp)
+                                            .fillMaxHeight()
+                                            .padding(vertical = 12.dp)
+                                            .background(palette.dividerColor)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1C. NOT ARAÇLARI AÇILIR KUTUSU (Ses, Görsel, Çizim, Liste, Biçim, Başlık Ekle, Not Ekle)
+            val notesFlyoutTools = remember { NotesToolKind.entries }
+            val notesFlyoutLongSideDp = (notesFlyoutTools.size * 40 + (notesFlyoutTools.size - 1)).dp
+            val notesFlyoutWidthDp = if (isFlyoutVertical) flyoutShortSideDp else notesFlyoutLongSideDp
+            val notesFlyoutTotalHeightDp = if (isFlyoutVertical) notesFlyoutLongSideDp else flyoutShortSideDp
+            val notesFlyoutWPx = with(density) { notesFlyoutWidthDp.toPx() }
+            val notesFlyoutHPx = with(density) { notesFlyoutTotalHeightDp.toPx() }
+
+            AnimatedVisibility(
+                visible = isNotesFlyoutVisibleNow,
+                enter = fadeIn() + scaleIn(initialScale = 0.92f),
+                exit = fadeOut() + scaleOut(targetScale = 0.92f),
+                modifier = Modifier
+                    .zIndex(15f)
+                    .offset {
+                        val liveDrawerH = bottomDrawerHeightProvider()
+                        val liveBarY = resolveLiveBarY(liveDrawerH)
+                        val liveBottomInset = resolveBottomSafeInsetPx(liveDrawerH)
+                        val minSafeX = edgeSideMarginPx
+                        val maxSafeX = (maxW - notesFlyoutWPx - edgeSideMarginPx).coerceAtLeast(minSafeX)
+                        val minSafeY = topLimitPx
+                        val maxSafeY = (maxH - liveBottomInset - notesFlyoutHPx - edgeSideMarginPx).coerceAtLeast(minSafeY)
+
+                        val (targetX, targetY) = when {
+                            isBottomDocked -> {
+                                val x = (barX + (barWPx - notesFlyoutWPx) / 2f).coerceIn(minSafeX, maxSafeX)
+                                val y = (liveBarY - notesFlyoutHPx - flyoutGapPx).coerceIn(minSafeY, maxSafeY)
+                                x to y
+                            }
+                            effectiveIsVertical -> {
+                                val x = if (isOnLeftEdge) {
+                                    (barX + barWPx + flyoutGapPx).coerceIn(minSafeX, maxSafeX)
+                                } else {
+                                    (barX - notesFlyoutWPx - flyoutGapPx).coerceIn(minSafeX, maxSafeX)
+                                }
+                                val y = liveBarY.coerceIn(minSafeY, maxSafeY)
+                                x to y
+                            }
+                            else -> {
+                                val x = (barX + (barWPx - notesFlyoutWPx) / 2f).coerceIn(minSafeX, maxSafeX)
+                                val aboveY = liveBarY - notesFlyoutHPx - flyoutGapPx
+                                val y = if (aboveY >= minSafeY) {
+                                    aboveY
+                                } else {
+                                    (liveBarY + barHPx + flyoutGapPx).coerceIn(minSafeY, maxSafeY)
+                                }
+                                x to y
+                            }
+                        }
+                        IntOffset(targetX.roundToInt(), targetY.roundToInt())
+                    }
+            ) {
+                val flyoutShape = when (prefsManager.quickBarCornerStyle) {
+                    QuickAccessCornerStyle.SHARP -> RoundedCornerShape(5.dp)
+                    QuickAccessCornerStyle.ROUNDED -> RoundedCornerShape(10.dp)
+                    QuickAccessCornerStyle.OVAL -> RoundedCornerShape(20.dp)
+                }
+                val itemHighlightShape = when (prefsManager.quickBarCornerStyle) {
+                    QuickAccessCornerStyle.SHARP -> RoundedCornerShape(4.dp)
+                    QuickAccessCornerStyle.ROUNDED -> RoundedCornerShape(8.dp)
+                    QuickAccessCornerStyle.OVAL -> RoundedCornerShape(16.dp)
+                }
+                val maxAllowedFlyoutHeight = with(density) {
+                    (maxH - topLimitPx - baseBottomInsetPx - edgeSideMarginPx * 2f)
+                        .coerceAtLeast(160f)
+                        .toDp()
+                }
+                Surface(
+                    shape = flyoutShape,
+                    color = palette.barBg,
+                    border = BorderStroke(1.dp, palette.barBorder),
+                    shadowElevation = 0.dp,
+                    modifier = if (isFlyoutVertical) {
+                        Modifier
+                            .width(notesFlyoutWidthDp)
+                            .heightIn(max = maxAllowedFlyoutHeight)
+                            .testTag("qa_notes_tools_flyout")
+                    } else {
+                        Modifier
+                            .width(notesFlyoutWidthDp)
+                            .height(notesFlyoutTotalHeightDp)
+                            .testTag("qa_notes_tools_flyout")
+                    }
+                ) {
+                    if (isFlyoutVertical) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            notesFlyoutTools.forEachIndexed { idx, tool ->
+                                val isToolSelected = (tool == NotesToolKind.VOICE && ActiveNotesToolsController.isRecordingAudio) ||
+                                    (tool == NotesToolKind.TEXT_FORMAT && ActiveNotesToolsController.isFormatBarOpen)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(flyoutRowThicknessDp)
+                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                        .clip(itemHighlightShape)
+                                        .background(if (isToolSelected) palette.activeBg else Color.Transparent)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = ripple(color = themeColor),
+                                            onClick = {
+                                                interactionTick++
+                                                ActiveNotesToolsController.isToolsFlyoutOpen = false
+                                                onItemClick(
+                                                    QuickAccessItem(
+                                                        id = "qa_note_${tool.key}",
+                                                        title = tool.label,
+                                                        category = "Notlarım",
+                                                        icon = iconForNotesTool(tool)
+                                                    )
+                                                )
+                                            }
+                                        )
+                                        .padding(horizontal = 10.dp)
+                                        .testTag("qa_notes_tool_${tool.key}")
+                                ) {
+                                    Icon(
+                                        imageVector = iconForNotesTool(tool),
+                                        contentDescription = null,
+                                        tint = if (isToolSelected) palette.activeIconTint else palette.iconTint,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = tool.label,
+                                        style = TextStyle(
+                                            fontFamily = FontFamily.Default,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = if (isToolSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                            color = if (isToolSelected) palette.activeIconTint else palette.iconTint
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (idx < notesFlyoutTools.lastIndex) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp)
+                                            .height(1.dp)
+                                            .background(palette.dividerColor)
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .width(notesFlyoutWidthDp)
+                                .height(notesFlyoutTotalHeightDp)
+                        ) {
+                            notesFlyoutTools.forEachIndexed { idx, tool ->
+                                val isToolSelected = (tool == NotesToolKind.VOICE && ActiveNotesToolsController.isRecordingAudio) ||
+                                    (tool == NotesToolKind.TEXT_FORMAT && ActiveNotesToolsController.isFormatBarOpen)
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Bottom,
+                                    modifier = Modifier
+                                        .width(flyoutRowThicknessDp)
+                                        .fillMaxHeight()
+                                        .padding(horizontal = 1.dp, vertical = 4.dp)
+                                        .clip(itemHighlightShape)
+                                        .background(if (isToolSelected) palette.activeBg else Color.Transparent)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = ripple(color = themeColor),
+                                            onClick = {
+                                                interactionTick++
+                                                ActiveNotesToolsController.isToolsFlyoutOpen = false
+                                                onItemClick(
+                                                    QuickAccessItem(
+                                                        id = "qa_note_${tool.key}",
+                                                        title = tool.label,
+                                                        category = "Notlarım",
+                                                        icon = iconForNotesTool(tool)
+                                                    )
+                                                )
+                                            }
+                                        )
+                                        .padding(top = 8.dp, bottom = 10.dp)
+                                        .testTag("qa_notes_tool_${tool.key}")
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth(),
+                                        contentAlignment = Alignment.BottomCenter
+                                    ) {
+                                        Text(
+                                            text = tool.label,
+                                            style = TextStyle(
+                                                fontFamily = FontFamily.Default,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = if (isToolSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                                color = if (isToolSelected) palette.activeIconTint else palette.iconTint
+                                            ),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.verticalUpwardsLayout()
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Icon(
+                                        imageVector = iconForNotesTool(tool),
+                                        contentDescription = null,
+                                        tint = if (isToolSelected) palette.activeIconTint else palette.iconTint,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                if (idx < notesFlyoutTools.lastIndex) {
                                     Box(
                                         modifier = Modifier
                                             .width(1.dp)

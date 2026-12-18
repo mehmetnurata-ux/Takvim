@@ -26,8 +26,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.SpaceDashboard
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -236,7 +236,7 @@ internal fun PageCardAppearanceContent(
             .padding(horizontal = 4.dp, vertical = 8.dp)
     ) {
         Text(
-            text = "Okuma Sayfası",
+            text = "Notlarım",
             style = TextStyle(
                 fontFamily = FontFamily.Default,
                 fontWeight = FontWeight.Bold,
@@ -249,16 +249,6 @@ internal fun PageCardAppearanceContent(
         )
 
         val readingItems = listOf<@Composable (Modifier) -> Unit>(
-            { modifier ->
-                VisibilityToggleCard(
-                    title = "Düzenle",
-                    icon = Icons.Default.Edit,
-                    isSelected = ElementVisibilityManager.showEditButton,
-                    onToggle = { ElementVisibilityManager.setEditButtonVisible(context, !ElementVisibilityManager.showEditButton) },
-                    primaryColor = primaryColor,
-                    modifier = modifier
-                )
-            },
             { modifier ->
                 VisibilityToggleCard(
                     title = "Sil",
@@ -287,6 +277,16 @@ internal fun PageCardAppearanceContent(
                     onToggle = { ElementVisibilityManager.setCloseButtonVisible(context, !ElementVisibilityManager.showCloseButton) },
                     primaryColor = primaryColor,
                     modifier = modifier
+                )
+            },
+            { modifier ->
+                VisibilityToggleCard(
+                    title = "Alt Bar",
+                    icon = Icons.Default.SpaceDashboard,
+                    isSelected = ElementVisibilityManager.showNotesBottomBar,
+                    onToggle = { ElementVisibilityManager.setNotesBottomBarVisible(context, !ElementVisibilityManager.showNotesBottomBar) },
+                    primaryColor = primaryColor,
+                    modifier = modifier.testTag("notes_bottom_bar_toggle_card")
                 )
             }
         )

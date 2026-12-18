@@ -118,13 +118,20 @@ object DayTrackerStorage {
 
     fun hasRecordsForCard(cardNumber: Int): Boolean =
         voiceNotesByCard[cardNumber].orEmpty().isNotEmpty() ||
-            sleepRecordsByCard[cardNumber].orEmpty().isNotEmpty()
+            sleepRecordsByCard[cardNumber].orEmpty().isNotEmpty() ||
+            com.example.ui.notes.NotesDocumentStore.voiceBlockCountForKey(cardNumber.toString()) > 0
+
+    fun notifyExternalRecordsChanged() {
+        recordsVersion++
+    }
 
     fun buildDaySummaryLabel(cardNumber: Int): String {
-        val voices = getVoiceNotes(cardNumber)
+        val legacyPaths = voiceNotesByCard[cardNumber].orEmpty().map { it.filePath }.toSet()
+        val notePaths = com.example.ui.notes.NotesDocumentStore.voiceBlockPathsForKey(cardNumber.toString())
+        val totalVoices = (legacyPaths + notePaths).size
         val sleeps = getSleepRecords(cardNumber)
         val parts = buildList {
-            if (voices.isNotEmpty()) add("${voices.size} sesli not")
+            if (totalVoices > 0) add("$totalVoices sesli not")
             sleeps.firstOrNull()?.let { s ->
                 add("Uyku ${formatDurationShort(s.durationSec)}")
             }
@@ -155,6 +162,26 @@ object DayTrackerStorage {
         persistVoiceNotes(context)
         recordsVersion++
         return entry
+    }
+
+    fun removeVoiceNoteByFilePath(context: Context, cardNumber: Int, filePath: String) {
+        ensureLoaded(context)
+        val current = voiceNotesByCard[cardNumber].orEmpty()
+        val matching = current.filter { it.filePath == filePath }
+        if (matching.isEmpty()) return
+        matching.forEach { target ->
+            if (DayTrackerAudioPlayer.playingId == target.id) {
+                DayTrackerAudioPlayer.stop()
+            }
+        }
+        val remaining = current.filterNot { it.filePath == filePath }
+        if (remaining.isEmpty()) {
+            voiceNotesByCard.remove(cardNumber)
+        } else {
+            voiceNotesByCard[cardNumber] = remaining
+        }
+        persistVoiceNotes(context)
+        recordsVersion++
     }
 
     fun deleteVoiceNote(context: Context, cardNumber: Int, noteId: String) {
@@ -364,6 +391,7 @@ object DayTrackerStorage {
 
 object DayTrackerAudioPlayer {
     private var mediaPlayer: MediaPlayer? = null
+    private var isPrepared: Boolean = false
 
     var playingId by mutableStateOf<String?>(null)
         private set
@@ -378,13 +406,21 @@ object DayTrackerAudioPlayer {
 
     fun togglePlay(entry: VoiceNoteEntry) {
         if (playingId == entry.id) {
-            val mp = mediaPlayer ?: return
-            if (mp.isPlaying) {
-                mp.pause()
-                isPlaying = false
-            } else {
-                mp.start()
-                isPlaying = true
+            val mp = mediaPlayer
+            if (mp == null || !isPrepared) {
+                stop()
+                return
+            }
+            try {
+                if (isPlaying) {
+                    mp.pause()
+                    isPlaying = false
+                } else {
+                    mp.start()
+                    isPlaying = true
+                }
+            } catch (_: Exception) {
+                stop()
             }
             return
         }
@@ -393,51 +429,70 @@ object DayTrackerAudioPlayer {
         val file = File(entry.filePath)
         if (!file.exists() || file.length() <= 0L) return
 
+        var created: MediaPlayer? = null
         try {
-            val player = MediaPlayer().apply {
-                setDataSource(entry.filePath)
-                prepare()
-                setOnCompletionListener {
-                    stop()
-                }
-                start()
+            val player = MediaPlayer()
+            created = player
+            player.setOnErrorListener { _, _, _ ->
+                stop()
+                true
             }
+            player.setOnCompletionListener {
+                stop()
+            }
+            player.setDataSource(entry.filePath)
+            player.prepare()
+            val dur = player.duration.coerceAtLeast(1)
             mediaPlayer = player
+            isPrepared = true
             playingId = entry.id
             isPlaying = true
-            durationMs = player.duration.coerceAtLeast(1)
+            durationMs = dur
             currentPosMs = 0
             progress = 0f
+            player.start()
         } catch (_: Exception) {
+            if (mediaPlayer == null && created != null) {
+                try { created.reset() } catch (_: Exception) {}
+                try { created.release() } catch (_: Exception) {}
+            }
             stop()
         }
     }
 
     fun refreshProgress() {
         val mp = mediaPlayer ?: return
+        if (!isPrepared || !isPlaying) return
         try {
-            if (isPlaying) {
-                val dur = mp.duration.coerceAtLeast(1)
-                val cur = mp.currentPosition.coerceIn(0, dur)
-                durationMs = dur
-                currentPosMs = cur
-                progress = (cur.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
-            }
-        } catch (_: Exception) {}
+            val dur = durationMs.coerceAtLeast(1)
+            val cur = mp.currentPosition.coerceIn(0, dur)
+            currentPosMs = cur
+            progress = (cur.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+        } catch (_: Exception) {
+            stop()
+        }
     }
 
     fun stop() {
-        try {
-            mediaPlayer?.stop()
-        } catch (_: Exception) {}
-        try {
-            mediaPlayer?.release()
-        } catch (_: Exception) {}
+        val mp = mediaPlayer
         mediaPlayer = null
+        isPrepared = false
         playingId = null
         isPlaying = false
         progress = 0f
         currentPosMs = 0
         durationMs = 0
+        if (mp != null) {
+            try {
+                mp.setOnCompletionListener(null)
+                mp.setOnErrorListener(null)
+            } catch (_: Exception) {}
+            try {
+                mp.reset()
+            } catch (_: Exception) {}
+            try {
+                mp.release()
+            } catch (_: Exception) {}
+        }
     }
 }

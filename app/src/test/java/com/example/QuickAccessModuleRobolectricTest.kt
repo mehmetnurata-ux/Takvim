@@ -2217,61 +2217,6 @@ class QuickAccessModuleRobolectricTest {
 
     @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
     @Test
-    fun reader_noteEditMode_retainsFocusAndTextWithoutRepagination() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        context.getSharedPreferences("app_main_prefs", Context.MODE_PRIVATE).edit().clear().commit()
-        ElementVisibilityManager.load(context)
-        seedSampleCoreCards()
-        try {
-            composeTestRule.setContent {
-                com.example.ui.screens.ReaderScreen(
-                    cardNumber = 5,
-                    themeColor = Color(0xFF006494),
-                    openAtLastPage = true,
-                    onBack = {}
-                )
-            }
-
-            composeTestRule.waitForIdle()
-            val initialSnapshot = com.example.ui.components.loadReaderProgressSnapshot(context, "5")
-            val initialTotalPages = initialSnapshot.totalPages
-            assertTrue(initialTotalPages >= 2)
-            assertEquals(initialTotalPages - 1, initialSnapshot.currentPage)
-
-            composeTestRule.onNodeWithTag("reader_notes_section").assertIsDisplayed()
-            composeTestRule.onNodeWithTag("note_edit_toggle_button").assertIsDisplayed().performClick()
-            composeTestRule.waitForIdle()
-
-            composeTestRule.onNodeWithTag("note_edit_field").assertIsDisplayed()
-            composeTestRule.onNode(hasSetTextAction()).assertIsFocused()
-
-            val afterFocusSnapshot = com.example.ui.components.loadReaderProgressSnapshot(context, "5")
-            assertEquals(initialTotalPages, afterFocusSnapshot.totalPages)
-            assertEquals(initialSnapshot.currentPage, afterFocusSnapshot.currentPage)
-
-            val longNote = "Birinci satır not\n".repeat(12) + "Son kelime"
-            composeTestRule.onNode(hasSetTextAction())
-                .performTextInput(longNote)
-            composeTestRule.waitForIdle()
-
-            composeTestRule.onNodeWithTag("note_edit_field").assertIsDisplayed()
-            composeTestRule.onNode(hasSetTextAction()).assertIsFocused()
-            val afterTypingSnapshot = com.example.ui.components.loadReaderProgressSnapshot(context, "5")
-            assertEquals(initialTotalPages, afterTypingSnapshot.totalPages)
-            assertEquals(initialSnapshot.currentPage, afterTypingSnapshot.currentPage)
-
-            composeTestRule.onNodeWithTag("note_edit_toggle_button").performClick()
-            composeTestRule.waitForIdle()
-            assertEquals(longNote, ZikirDataStore.getData(5).userNote)
-            composeTestRule.onNodeWithText(longNote).assertIsDisplayed()
-        } finally {
-            clearSampleCoreCards()
-            context.getSharedPreferences("app_main_prefs", Context.MODE_PRIVATE).edit().clear().commit()
-        }
-    }
-
-    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-    @Test
     fun reader_independentNoteToolsOnNotesPage_stayIsolatedFromReadingMode() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context.getSharedPreferences("app_main_prefs", Context.MODE_PRIVATE).edit().clear().commit()
@@ -2300,7 +2245,6 @@ class QuickAccessModuleRobolectricTest {
             assertTrue(totalPages >= 2)
             assertEquals(totalPages - 1, notesSnap.currentPage)
 
-            composeTestRule.onNodeWithTag("reader_notes_section").assertIsDisplayed()
             composeTestRule.onNodeWithTag("reader_hizb_complete_button").assertIsNotDisplayed()
 
             assertEquals(com.example.ui.components.REFERENCE_PAGINATION_FONT_SIZE_PX, ActiveReaderToolsController.fontSizePx)
@@ -2321,15 +2265,6 @@ class QuickAccessModuleRobolectricTest {
             assertEquals(6, com.example.ui.components.loadNotePageLineSpacingOffset(context, "5"))
             assertEquals(1.5f, com.example.ui.components.loadNotePageLetterSpacingOffset(context, "5"))
             assertEquals(9, com.example.ui.components.loadNotePageNormalVerticalOffsetDp(context, "5"))
-
-            composeTestRule.onNodeWithTag("note_edit_toggle_button").performClick()
-            composeTestRule.waitForIdle()
-            composeTestRule.onNode(hasSetTextAction()).performTextInput("Kişisel not denemesi")
-            composeTestRule.waitForIdle()
-            composeTestRule.onNodeWithTag("note_edit_toggle_button").performClick()
-            composeTestRule.waitForIdle()
-            composeTestRule.onNodeWithTag("note_saved_text").assertIsDisplayed()
-            composeTestRule.onNodeWithText("Kişisel not denemesi").assertIsDisplayed()
 
             assertEquals(
                 com.example.ui.components.REFERENCE_PAGINATION_FONT_SIZE_PX,

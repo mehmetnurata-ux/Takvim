@@ -53,6 +53,7 @@ import kotlinx.coroutines.delay
 fun DayTrackerRecordsSection(
     cardNumber: Int?,
     themeColor: Color,
+    includeVoiceNotes: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     if (cardNumber == null || cardNumber <= 0) return
@@ -80,7 +81,12 @@ fun DayTrackerRecordsSection(
 
     // recordsVersion okunarak ekleme/silmelerde otomatik yeniden çizim sağlanır
     val version = DayTrackerStorage.recordsVersion
-    val voiceNotes = DayTrackerStorage.getVoiceNotes(cardNumber)
+    val noteVoicePaths = com.example.ui.notes.NotesDocumentStore.voiceBlockPathsForKey(cardNumber.toString())
+    val voiceNotes = if (includeVoiceNotes) {
+        DayTrackerStorage.getVoiceNotes(cardNumber).filterNot { it.filePath in noteVoicePaths }
+    } else {
+        emptyList()
+    }
     val sleepRecords = DayTrackerStorage.getSleepRecords(cardNumber)
 
     if (voiceNotes.isEmpty() && sleepRecords.isEmpty() && version >= 0) return

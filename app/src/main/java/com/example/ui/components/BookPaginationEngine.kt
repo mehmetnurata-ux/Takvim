@@ -478,7 +478,6 @@ object ActiveReaderToolsController {
     var activeAdjustmentTool by mutableStateOf<ReaderToolKind?>(null)
 
     private var openCategoryHandler: (() -> Unit)? = null
-    private var openSearchHandler: (() -> Unit)? = null
     private var toggleKeepScreenOnHandler: (() -> Unit)? = null
     private var changeFontSizeHandler: ((Int) -> Unit)? = null
     private var resetFontSizeHandler: (() -> Unit)? = null
@@ -504,7 +503,6 @@ object ActiveReaderToolsController {
         onResetLineSpacing: () -> Unit,
         onChangeVerticalOffset: (Int) -> Unit,
         onResetVerticalOffset: () -> Unit,
-        onOpenSearch: (() -> Unit)? = null,
         keepScreenOn: Boolean = false,
         onToggleKeepScreenOn: (() -> Unit)? = null
     ) {
@@ -516,7 +514,6 @@ object ActiveReaderToolsController {
         this.verticalOffsetDp = verticalOffsetDp
         this.keepScreenOn = keepScreenOn
         openCategoryHandler = onOpenCategory
-        openSearchHandler = onOpenSearch
         toggleKeepScreenOnHandler = onToggleKeepScreenOn
         changeFontSizeHandler = onChangeFontSize
         resetFontSizeHandler = onResetFontSize
@@ -536,7 +533,6 @@ object ActiveReaderToolsController {
             isToolsFlyoutOpen = false
             activeAdjustmentTool = null
             openCategoryHandler = null
-            openSearchHandler = null
             toggleKeepScreenOnHandler = null
             changeFontSizeHandler = null
             resetFontSizeHandler = null
@@ -547,12 +543,6 @@ object ActiveReaderToolsController {
             changeVerticalOffsetHandler = null
             resetVerticalOffsetHandler = null
         }
-    }
-
-    fun requestInReaderSearch() {
-        if (!isReaderOpen) return
-        closeOverlays()
-        openSearchHandler?.invoke()
     }
 
     fun closeOverlays() {

@@ -372,7 +372,11 @@ fun CardSignatureTrackerBar(
         when (mode) {
             TrackerBarMode.VOICE -> {
                 if (granted) {
-                    VoiceNoteRecorderManager.toggleOrStart(context, resolvedCardNum)
+                    VoiceNoteRecorderManager.toggleOrStart(
+                        context = context,
+                        cardNumber = resolvedCardNum,
+                        zikirKey = resolvedCardNum.toString()
+                    )
                     maybePromptSilentPolicyIfNeeded()
                 }
             }
@@ -394,7 +398,11 @@ fun CardSignatureTrackerBar(
         if (hasAudio || VoiceNoteRecorderManager.state != VoiceRecorderState.IDLE) {
             val isStartingOrResuming = VoiceNoteRecorderManager.state != VoiceRecorderState.RECORDING
             DayTrackerStorage.setActiveMode(context, TrackerBarMode.VOICE)
-            VoiceNoteRecorderManager.toggleOrStart(context, resolvedCardNum)
+            VoiceNoteRecorderManager.toggleOrStart(
+                context = context,
+                cardNumber = resolvedCardNum,
+                zikirKey = resolvedCardNum.toString()
+            )
             if (isStartingOrResuming) {
                 maybePromptSilentPolicyIfNeeded()
             }

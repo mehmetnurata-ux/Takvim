@@ -23,13 +23,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -55,17 +52,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.ui.components.AppConfirmationDialog
-import com.example.ui.components.BookReaderPage
-import com.example.ui.components.InReaderSearchDialog
 import com.example.ui.components.ReaderContentMode
-import com.example.ui.components.ReaderPassageBlock
-import com.example.ui.components.ReaderStyleConfig
 import com.example.ui.components.ReadingFilterDialog
 
 @Composable
 internal fun BoxScope.ReaderTopOverlayBar(
     isFullScreenMode: Boolean,
-    isEditMode: Boolean,
     isScrolledAwayFromTop: Boolean,
     topBarEstimatedHeight: Dp,
     readModeTopBarHeight: Dp,
@@ -78,16 +70,13 @@ internal fun BoxScope.ReaderTopOverlayBar(
     showDeleteAction: Boolean,
     filterActive: Boolean,
     filterColor: Color,
-    onSaveEdit: () -> Unit,
-    onEnterEditMode: () -> Unit,
     onDeleteClick: () -> Unit,
     onNotificationClick: () -> Unit,
-    onSearchClick: () -> Unit,
     onFilterClick: () -> Unit,
     onCloseClick: () -> Unit
 ) {
     AnimatedVisibility(
-        visible = isFullScreenMode && !isEditMode && isScrolledAwayFromTop,
+        visible = isFullScreenMode && isScrolledAwayFromTop,
         enter = fadeIn(),
         exit = fadeOut(),
         modifier = Modifier
@@ -113,18 +102,17 @@ internal fun BoxScope.ReaderTopOverlayBar(
     }
 
     AnimatedVisibility(
-        visible = !isFullScreenMode || isEditMode,
+        visible = !isFullScreenMode,
         enter = fadeIn() + slideInVertically { -it },
         exit = fadeOut() + slideOutVertically { -it },
         modifier = Modifier
             .align(Alignment.TopCenter)
             .zIndex(50f)
     ) {
-        val activeTopBarContainerHeight = if (isEditMode) topBarEstimatedHeight else readModeTopBarHeight
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(activeTopBarContainerHeight)
+                .height(readModeTopBarHeight)
                 .background(Color.Transparent)
         ) {
             if (shadowAlpha > 0.001f) {
@@ -152,7 +140,7 @@ internal fun BoxScope.ReaderTopOverlayBar(
                     .height(topBarHeight)
             ) {
                 val isCompactWidth = maxWidth < 380.dp
-                val horizontalPadding = if (isEditMode || !isCompactWidth) 16.dp else 12.dp
+                val horizontalPadding = if (!isCompactWidth) 16.dp else 12.dp
                 val actionIconSize = 18.dp
                 val actionIconPadH = if (isCompactWidth) 4.dp else 6.dp
 
@@ -167,7 +155,7 @@ internal fun BoxScope.ReaderTopOverlayBar(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (isEditMode) "DÜZENLEME MODU" else "OKUMA SAYFASI",
+                            text = "NOTLARIM",
                             style = TextStyle(
                                 fontFamily = FontFamily.Default,
                                 fontWeight = FontWeight.Bold,
@@ -182,111 +170,63 @@ internal fun BoxScope.ReaderTopOverlayBar(
                                 .testTag("reader_top_bar_title")
                         )
 
-                        if (isEditMode) {
-                            Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(if (isCompactWidth) 2.dp else 4.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(0.dp)
+                        ) {
+                            if (showDeleteAction) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "Delete",
+                                    tint = Color(0xFFEF4444),
+                                    modifier = Modifier
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = onDeleteClick
+                                        )
+                                        .padding(horizontal = actionIconPadH, vertical = 8.dp)
+                                        .size(actionIconSize)
+                                        .testTag("reader_icon_delete")
+                                )
+                            }
                             Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "Kaydet",
-                                tint = Color(0xFF16A34A),
+                                imageVector = if (hasNotificationEnabled) Icons.Default.NotificationsActive else Icons.Default.Notifications,
+                                contentDescription = "Bildirim",
+                                tint = if (hasNotificationEnabled && !isScrolledAwayFromTop) themeColor else iconColorByScroll,
                                 modifier = Modifier
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null,
-                                        onClick = onSaveEdit
+                                        onClick = onNotificationClick
                                     )
-                                    .padding(8.dp)
-                                    .size(18.dp)
-                                    .testTag("edit_header_save_tick")
+                                    .padding(horizontal = actionIconPadH, vertical = 8.dp)
+                                    .size(actionIconSize)
+                                    .testTag("reader_icon_notification")
                             )
-                        } else {
-                            Spacer(modifier = Modifier.width(if (isCompactWidth) 2.dp else 4.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(0.dp)
-                            ) {
-                                if (ElementVisibilityManager.showEditButton) {
-                                    Icon(
-                                        imageVector = Icons.Default.Edit,
-                                        contentDescription = "Edit",
-                                        tint = iconColorByScroll,
-                                        modifier = Modifier
-                                            .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null,
-                                                onClick = onEnterEditMode
-                                            )
-                                            .padding(horizontal = actionIconPadH, vertical = 8.dp)
-                                            .size(actionIconSize)
-                                            .testTag("reader_icon_edit")
-                                    )
-                                }
-                                if (showDeleteAction) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = "Delete",
-                                        tint = Color(0xFFEF4444),
-                                        modifier = Modifier
-                                            .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null,
-                                                onClick = onDeleteClick
-                                            )
-                                            .padding(horizontal = actionIconPadH, vertical = 8.dp)
-                                            .size(actionIconSize)
-                                            .testTag("reader_icon_delete")
-                                    )
-                                }
+                            if (ElementVisibilityManager.showFilterButton) {
                                 Icon(
-                                    imageVector = if (hasNotificationEnabled) Icons.Default.NotificationsActive else Icons.Default.Notifications,
-                                    contentDescription = "Bildirim",
-                                    tint = if (hasNotificationEnabled && !isScrolledAwayFromTop) themeColor else iconColorByScroll,
+                                    imageVector = Icons.Default.Visibility,
+                                    contentDescription = "Göz Koruma",
+                                    tint = if (filterActive) filterColor else iconColorByScroll,
                                     modifier = Modifier
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
-                                            onClick = onNotificationClick
+                                            onClick = onFilterClick
                                         )
                                         .padding(horizontal = actionIconPadH, vertical = 8.dp)
                                         .size(actionIconSize)
-                                        .testTag("reader_icon_notification")
+                                        .testTag("reader_icon_filter")
                                 )
-                                Icon(
-                                    imageVector = Icons.Default.Search,
-                                    contentDescription = "Bölüm İçi Arama",
-                                    tint = iconColorByScroll,
-                                    modifier = Modifier
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null,
-                                            onClick = onSearchClick
-                                        )
-                                        .padding(horizontal = actionIconPadH, vertical = 8.dp)
-                                        .size(actionIconSize)
-                                        .testTag("reader_icon_search")
-                                )
-                                if (ElementVisibilityManager.showFilterButton) {
-                                    Icon(
-                                        imageVector = Icons.Default.Visibility,
-                                        contentDescription = "Göz Koruma",
-                                        tint = if (filterActive) filterColor else iconColorByScroll,
-                                        modifier = Modifier
-                                            .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null,
-                                                onClick = onFilterClick
-                                            )
-                                            .padding(horizontal = actionIconPadH, vertical = 8.dp)
-                                            .size(actionIconSize)
-                                            .testTag("reader_icon_filter")
-                                    )
-                                }
                             }
                         }
                     }
 
                     Spacer(modifier = Modifier.width(6.dp))
 
-                    if (isEditMode || ElementVisibilityManager.showCloseButton) {
+                    if (ElementVisibilityManager.showCloseButton) {
                         Box(
                             modifier = Modifier
                                 .clickable(
@@ -317,21 +257,8 @@ internal fun BoxScope.ReaderTopOverlayBar(
 
 @Composable
 internal fun BoxScope.ReaderModalOverlays(
-    showInReaderSearchDialog: Boolean,
-    isEditMode: Boolean,
-    zikirKey: String,
     cardTitle: String,
-    allPassages: List<ReaderPassageBlock>,
-    hasBeenEdited: Boolean,
-    styleConfig: ReaderStyleConfig,
-    paginationWidthPx: Int,
-    paginationHeightPx: Int,
-    userNoteText: String,
-    currentPaginatedPages: List<BookReaderPage>,
-    contentMode: ReaderContentMode,
     themeColor: Color,
-    onSelectSearchResult: (ReaderContentMode, Int) -> Unit,
-    onDismissSearch: () -> Unit,
     showFilterDialog: Boolean,
     topBarEstimatedHeight: Dp,
     filterActive: Boolean,
@@ -352,24 +279,6 @@ internal fun BoxScope.ReaderModalOverlays(
     categoryPlacementData: CategoryPlacementData,
     onDismissCategoryPlacement: () -> Unit
 ) {
-    if (showInReaderSearchDialog && !isEditMode) {
-        InReaderSearchDialog(
-            sectionTitle = cardTitle.ifBlank { "Okuma Sayfası" },
-            pages = currentPaginatedPages,
-            contentMode = contentMode,
-            themeColor = themeColor,
-            onSelectPage = { pageIdx -> onSelectSearchResult(contentMode, pageIdx) },
-            onDismiss = onDismissSearch,
-            zikirKey = zikirKey,
-            allPassages = allPassages,
-            hasBeenEdited = hasBeenEdited,
-            styleConfig = styleConfig,
-            paginationWidthPx = paginationWidthPx,
-            paginationHeightPx = paginationHeightPx,
-            userNoteText = userNoteText,
-            onSelectSearchResult = onSelectSearchResult
-        )
-    }
 
     if (showFilterDialog) {
         Box(
@@ -439,7 +348,6 @@ internal fun BoxScope.ReaderModalOverlays(
 @Composable
 internal fun AttachReaderControllersBridge(
     zikirKey: String,
-    isEditMode: Boolean,
     isModalOverlayOpen: Boolean,
     contentMode: ReaderContentMode,
     activeToolsScopeKey: String,
@@ -452,7 +360,6 @@ internal fun AttachReaderControllersBridge(
     onToggleKeepScreenOn: () -> Unit,
     onSelectMode: (ReaderContentMode) -> Unit,
     onOpenCategory: () -> Unit,
-    onOpenSearch: () -> Unit,
     onChangeFontSize: (Int) -> Unit,
     onResetFontSize: () -> Unit,
     onChangeLetterSpacing: (Float) -> Unit,
@@ -464,7 +371,6 @@ internal fun AttachReaderControllersBridge(
 ) {
     val latestSelectMode by rememberUpdatedState(onSelectMode)
     val latestOpenCategory by rememberUpdatedState(onOpenCategory)
-    val latestOpenSearch by rememberUpdatedState(onOpenSearch)
     val latestToggleKeepScreenOn by rememberUpdatedState(onToggleKeepScreenOn)
     val latestChangeFontSize by rememberUpdatedState(onChangeFontSize)
     val latestResetFontSize by rememberUpdatedState(onResetFontSize)
@@ -475,24 +381,19 @@ internal fun AttachReaderControllersBridge(
     val latestChangeVerticalOffset by rememberUpdatedState(onChangeVerticalOffset)
     val latestResetVerticalOffset by rememberUpdatedState(onResetVerticalOffset)
 
-    LaunchedEffect(zikirKey, contentMode, availableReaderModes, isEditMode) {
-        if (!isEditMode) {
-            com.example.ui.components.ActiveReaderModeController.attach(
-                zikirKey = zikirKey,
-                mode = contentMode,
-                available = availableReaderModes,
-                onSelectMode = { targetMode -> latestSelectMode(targetMode) }
-            )
-        } else {
-            com.example.ui.components.ActiveReaderModeController.detach(zikirKey)
-        }
+    LaunchedEffect(zikirKey, contentMode, availableReaderModes) {
+        com.example.ui.components.ActiveReaderModeController.attach(
+            zikirKey = zikirKey,
+            mode = contentMode,
+            available = availableReaderModes,
+            onSelectMode = { targetMode -> latestSelectMode(targetMode) }
+        )
     }
 
     LaunchedEffect(
         zikirKey,
         contentMode,
         activeToolsScopeKey,
-        isEditMode,
         isModalOverlayOpen,
         fontSizePx,
         effectiveArabicLetterSpacingOffset,
@@ -500,7 +401,7 @@ internal fun AttachReaderControllersBridge(
         textVerticalOffsetDp,
         keepScreenOn
     ) {
-        if (!isEditMode && !isModalOverlayOpen) {
+        if (!isModalOverlayOpen) {
             com.example.ui.components.ActiveReaderToolsController.attach(
                 zikirKey = zikirKey,
                 fontSizePx = fontSizePx,
@@ -516,7 +417,6 @@ internal fun AttachReaderControllersBridge(
                 onResetLineSpacing = { latestResetLineSpacing() },
                 onChangeVerticalOffset = { delta -> latestChangeVerticalOffset(delta) },
                 onResetVerticalOffset = { latestResetVerticalOffset() },
-                onOpenSearch = { latestOpenSearch() },
                 keepScreenOn = keepScreenOn,
                 onToggleKeepScreenOn = { latestToggleKeepScreenOn() }
             )

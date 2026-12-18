@@ -18,6 +18,7 @@ import org.json.JSONObject
 
 const val QUICK_ACTION_READER_MODE_SET_ID = "qa_reader_mode_set"
 const val QUICK_ACTION_READER_TOOLS_SET_ID = "qa_reader_tools_set"
+const val QUICK_ACTION_NOTES_TOOLS_SET_ID = "qa_notes_tools_set"
 
 enum class OverlaySurfaceStyle(val key: String, val label: String) {
     FROSTED_LIGHT("seffaf_buzlu", "Buzlu Cam"),

@@ -5,18 +5,22 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.MenuOpen
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.DisplaySettings
-import androidx.compose.material.icons.filled.FindInPage
+import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
@@ -26,6 +30,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SpaceDashboard
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewCarousel
@@ -208,6 +214,41 @@ object DelailulQuickAccessCatalog {
             icon = Icons.Default.LightMode,
             isSelected = isKeepScreenOn
         ),
+        SideMenuItem(
+            id = "tool_note_voice",
+            title = "Ses Kaydı",
+            icon = Icons.Default.GraphicEq
+        ),
+        SideMenuItem(
+            id = "tool_note_image",
+            title = "Görsel & Kapak Ekle",
+            icon = Icons.Default.AddPhotoAlternate
+        ),
+        SideMenuItem(
+            id = "tool_note_draw",
+            title = "Çizim / Kalem",
+            icon = Icons.Default.Draw
+        ),
+        SideMenuItem(
+            id = "tool_note_checklist",
+            title = "Liste / Madde",
+            icon = Icons.Default.CheckBox
+        ),
+        SideMenuItem(
+            id = "tool_note_format",
+            title = "Metin Biçimlendirme",
+            icon = Icons.Default.TextFields
+        ),
+        SideMenuItem(
+            id = "tool_note_add_heading",
+            title = "Başlık Ekle",
+            icon = Icons.Default.Title
+        ),
+        SideMenuItem(
+            id = "tool_note_add_text",
+            title = "Not Satırı Ekle",
+            icon = Icons.Default.EditNote
+        ),
 
         // --- Ayar Sayfaları Doğrudan Geçiş (set_*) ---
         SideMenuItem(
@@ -375,12 +416,42 @@ object DelailulQuickAccessCatalog {
                 isActive = isReaderToolsActive
             ),
             QuickAccessItem(
-                id = "qa_in_reader_search",
-                title = "Bölüm İçi Arama",
-                category = "Okuma & Görünüm",
-                icon = Icons.Default.FindInPage,
-                isEnabled = isReaderOpen,
-                isActive = false
+                id = QUICK_ACTION_NOTES_TOOLS_SET_ID,
+                title = "Not Araçları Seti",
+                category = "Notlarım",
+                icon = Icons.Default.EditNote,
+                isEnabled = true,
+                isActive = isReaderOpen
+            ),
+            QuickAccessItem(
+                id = "qa_note_voice",
+                title = "Ses Kaydı",
+                category = "Notlarım",
+                icon = Icons.Default.GraphicEq
+            ),
+            QuickAccessItem(
+                id = "qa_note_image",
+                title = "Görsel & Kapak",
+                category = "Notlarım",
+                icon = Icons.Default.AddPhotoAlternate
+            ),
+            QuickAccessItem(
+                id = "qa_note_draw",
+                title = "Çizim / Kalem",
+                category = "Notlarım",
+                icon = Icons.Default.Draw
+            ),
+            QuickAccessItem(
+                id = "qa_note_checklist",
+                title = "Liste / Madde",
+                category = "Notlarım",
+                icon = Icons.Default.CheckBox
+            ),
+            QuickAccessItem(
+                id = "qa_note_format",
+                title = "Metin Biçim",
+                category = "Notlarım",
+                icon = Icons.Default.TextFields
             ),
             QuickAccessItem(
                 id = "qa_side_menu",

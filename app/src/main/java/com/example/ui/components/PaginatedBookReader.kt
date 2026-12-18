@@ -8,14 +8,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -61,23 +59,17 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.ui.unit.TextUnit
 import com.example.ui.screens.DailyVirdHatimManager
 import com.example.util.AppHaptics
 import kotlinx.coroutines.launch
@@ -130,6 +122,7 @@ fun PaginatedBookReader(
     noteLetterSpacingOffset: Float = 0f,
     noteVerticalOffsetDp: Int = 0,
     trackerCardNumber: Int? = null,
+    trailingNotesContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -138,9 +131,6 @@ fun PaginatedBookReader(
     val view = LocalView.current
     val haptic = LocalHapticFeedback.current
     val viewConfig = LocalViewConfiguration.current
-    val focusManager = LocalFocusManager.current
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val noteFocusRequester = remember(zikirKey) { FocusRequester() }
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val isImeOpen = imeBottomPx > 0
 
@@ -305,18 +295,6 @@ fun PaginatedBookReader(
                 }
             } else if (pagerState.currentPage >= pages.size && pages.isNotEmpty()) {
                 pagerState.scrollToPage(pages.lastIndex)
-            }
-        }
-
-        LaunchedEffect(isNoteEditMode) {
-            if (isNoteEditMode) {
-                val notesPageIndex = pages.indexOfFirst { it.includeNotesFooter }
-                if (notesPageIndex != -1 && pagerState.currentPage != notesPageIndex) {
-                    pagerState.animateScrollToPage(notesPageIndex)
-                }
-            } else {
-                keyboardController?.hide()
-                focusManager.clearFocus()
             }
         }
 
@@ -673,17 +651,10 @@ fun PaginatedBookReader(
                 if (page.includeNotesFooter) {
                     val notesVerticalOffset = if (page.isNotesOnlyPage) noteVerticalOffsetDp.dp else textVerticalOffsetDp.dp
                     val notesTopPad = if (page.isNotesOnlyPage) 10.dp else 20.dp
-                    val resolvedNoteFontSizeSp = (noteFontSizePx * 0.375f).coerceIn(10.5f, 26f).sp
-                    val resolvedNoteLineHeightSp = ((noteFontSizePx * 0.56f) + noteLineSpacingOffset)
-                        .coerceAtLeast(noteFontSizePx * 0.38f)
-                        .sp
-                    val resolvedNoteLetterSpacing = if (noteLetterSpacingOffset != 0f) {
-                        noteLetterSpacingOffset.sp
-                    } else {
-                        TextUnit.Unspecified
-                    }
 
-                    if (visualNoteImageUris.isNotEmpty()) {
+                    if (trailingNotesContent != null) {
+                        trailingNotesContent()
+                    } else if (visualNoteImageUris.isNotEmpty()) {
                         Column(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier
@@ -759,217 +730,11 @@ fun PaginatedBookReader(
                         themeColor = themeColor,
                         modifier = Modifier
                             .padding(
-                                top = if (visualNoteImageUris.isNotEmpty()) 16.dp else notesTopPad,
-                                bottom = 6.dp
-                            )
-                            .offset(y = notesVerticalOffset)
-                    )
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                top = if (visualNoteImageUris.isNotEmpty()) 22.dp else notesTopPad,
+                                top = if (visualNoteImageUris.isNotEmpty() || trailingNotesContent != null) 16.dp else notesTopPad,
                                 bottom = 18.dp
                             )
                             .offset(y = notesVerticalOffset)
-                            .testTag("reader_notes_section")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(3.dp)
-                                        .height(if (page.isNotesOnlyPage) 26.dp else 18.dp)
-                                        .background(themeColor, RoundedCornerShape(2.dp))
-                                )
-                                Column {
-                                    Text(
-                                        text = "BENİM NOTUM",
-                                        style = TextStyle(
-                                            fontFamily = LocalTurkishFontFamily.current,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            letterSpacing = 1.2.sp,
-                                            color = Color(0xFF1E293B)
-                                        )
-                                    )
-                                    if (page.isNotesOnlyPage) {
-                                        Text(
-                                            text = "Kişisel tefekkür ve bölüm notları",
-                                            style = TextStyle(
-                                                fontFamily = LocalTurkishFontFamily.current,
-                                                fontSize = 11.5.sp,
-                                                color = Color(0xFF94A3B8)
-                                            )
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                modifier = Modifier
-                                    .background(
-                                        color = if (isNoteEditMode) themeColor else themeColor.copy(alpha = 0.08f),
-                                        shape = RoundedCornerShape(20.dp)
-                                    )
-                                    .then(
-                                        if (!isNoteEditMode) {
-                                            Modifier.border(
-                                                width = 1.dp,
-                                                color = themeColor.copy(alpha = 0.22f),
-                                                shape = RoundedCornerShape(20.dp)
-                                            )
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
-                                    .clickable { onNoteEditToggleSave() }
-                                    .padding(vertical = 7.dp, horizontal = 13.dp)
-                                    .testTag("note_edit_toggle_button")
-                            ) {
-                                Icon(
-                                    imageVector = if (isNoteEditMode) Icons.Filled.Check else Icons.Filled.Edit,
-                                    contentDescription = null,
-                                    tint = if (isNoteEditMode) Color.White else themeColor,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = if (isNoteEditMode) "KAYDET" else if (userNoteText.isNotBlank()) "DÜZENLE" else "NOT EKLE",
-                                    style = TextStyle(
-                                        fontFamily = LocalTurkishFontFamily.current,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp,
-                                        letterSpacing = 0.5.sp,
-                                        color = if (isNoteEditMode) Color.White else themeColor
-                                    )
-                                )
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 16.dp)
-                                .height(1.dp)
-                                .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(
-                                            themeColor.copy(alpha = 0.28f),
-                                            themeColor.copy(alpha = 0.08f),
-                                            Color.Transparent
-                                        )
-                                    )
-                                )
-                        )
-
-                        if (isNoteEditMode) {
-                            LaunchedEffect(isCurrentPage) {
-                                if (isCurrentPage) {
-                                    try {
-                                        noteFocusRequester.requestFocus()
-                                    } catch (_: Exception) {}
-                                    keyboardController?.show()
-                                }
-                            }
-                            LaunchedEffect(isCurrentPage, isImeOpen) {
-                                if (isCurrentPage && isImeOpen) {
-                                    pageVerticalScrollState.animateScrollTo(pageVerticalScrollState.maxValue)
-                                }
-                            }
-                            ZeroPaddingOutlinedTextField(
-                                value = userNoteText,
-                                onValueChange = onUserNoteChange,
-                                focusRequester = noteFocusRequester,
-                                respectCustomTextStyle = true,
-                                textStyle = TextStyle(
-                                    fontFamily = LocalTurkishFontFamily.current,
-                                    fontSize = resolvedNoteFontSizeSp,
-                                    lineHeight = resolvedNoteLineHeightSp,
-                                    letterSpacing = resolvedNoteLetterSpacing,
-                                    color = Color(0xFF1E293B)
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 140.dp)
-                                    .testTag("note_edit_field"),
-                                placeholder = {
-                                    Text(
-                                        "Arama sonuçlarında kolay bulmak için kelime veya kişisel notunuzu buraya girebilirsiniz...",
-                                        style = TextStyle(
-                                            fontFamily = LocalTurkishFontFamily.current,
-                                            fontSize = resolvedNoteFontSizeSp,
-                                            lineHeight = resolvedNoteLineHeightSp,
-                                            color = Color(0xFF94A3B8)
-                                        )
-                                    )
-                                },
-                                minLines = 3,
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                                focusedBorderColor = themeColor.copy(alpha = 0.45f),
-                                unfocusedBorderColor = themeColor.copy(alpha = 0.16f),
-                                shape = RoundedCornerShape(10.dp)
-                            )
-                        } else if (userNoteText.isNotBlank()) {
-                            Text(
-                                text = userNoteText,
-                                style = TextStyle(
-                                    fontFamily = LocalTurkishFontFamily.current,
-                                    fontSize = resolvedNoteFontSizeSp,
-                                    lineHeight = resolvedNoteLineHeightSp,
-                                    letterSpacing = resolvedNoteLetterSpacing,
-                                    textAlign = TextAlign.Start,
-                                    color = Color(0xFF1E293B)
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("note_saved_text")
-                            )
-                        } else {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        color = themeColor.copy(alpha = 0.035f),
-                                        shape = RoundedCornerShape(12.dp)
-                                    )
-                                    .clickable { onNoteEditToggleSave() }
-                                    .padding(horizontal = 14.dp, vertical = 18.dp)
-                                    .testTag("note_empty_placeholder"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Edit,
-                                    contentDescription = null,
-                                    tint = themeColor.copy(alpha = 0.65f),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "Bu bölüme özel not veya tefekkür eklemek için dokunun...",
-                                    style = TextStyle(
-                                        fontFamily = LocalTurkishFontFamily.current,
-                                        fontSize = resolvedNoteFontSizeSp,
-                                        lineHeight = resolvedNoteLineHeightSp,
-                                        letterSpacing = resolvedNoteLetterSpacing,
-                                        color = Color(0xFF64748B)
-                                    )
-                                )
-                            }
-                        }
-                    }
+                    )
                 }
                 }
 

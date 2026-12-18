@@ -6,7 +6,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import com.example.data.preferences.AppPrefStore
 import com.example.data.preferences.AppPreferencesManager
 import com.example.util.AppHaptics
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,23 +35,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Visibility
 import com.example.ui.components.ReadingFilterDialog
 import com.example.ui.components.SectionAlignmentSelector
 import com.example.ui.components.getTurkishTextAlign
 import com.example.ui.components.getArabicTextAlign
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.filled.FormatAlignCenter
@@ -64,8 +58,6 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Search
-import com.example.ui.components.InReaderSearchDialog
 import androidx.compose.ui.draw.shadow
 import androidx.compose.material3.*
 
@@ -217,16 +209,11 @@ fun ReaderScreenCore(
     openAtBookmark: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    // Edit mode state
-    val isEditModeState = rememberSaveable { mutableStateOf(false) }
-    var isEditMode by isEditModeState
     var showCategoryPlacementScreen by rememberSaveable { mutableStateOf(false) }
 
     BackHandler {
         if (showCategoryPlacementScreen) {
             showCategoryPlacementScreen = false
-        } else if (isEditMode) {
-            isEditMode = false
         } else {
             onBack()
         }
@@ -261,8 +248,8 @@ fun ReaderScreenCore(
         }
     }
 
-    LaunchedEffect(isEditMode, isLifecycleResumed) {
-        if (!isEditMode && isLifecycleResumed) {
+    LaunchedEffect(isLifecycleResumed) {
+        if (isLifecycleResumed) {
             var tickCount = 0
             while (true) {
                 kotlinx.coroutines.delay(1_000L)
@@ -336,8 +323,7 @@ fun ReaderScreenCore(
         mutableStateOf(normalizeVirtuesHtml(raw))
     }
     var virtuesAndSecrets by virtuesAndSecretsState
-    var userNoteText by remember(cardNumber, zikir?.id, initialData) { mutableStateOf(currentCustomZikir?.userNote ?: initialData?.userNote ?: "") }
-    var isNoteEditMode by remember(cardNumber, zikir?.id) { mutableStateOf(false) }
+    val userNoteText by remember(cardNumber, zikir?.id, initialData) { mutableStateOf(currentCustomZikir?.userNote ?: initialData?.userNote ?: "") }
     val coverImageUriState = remember(cardNumber, currentCustomZikir, initialData) { mutableStateOf(currentCustomZikir?.coverImageUri ?: initialData?.coverImageUri) }
     var coverImageUri by coverImageUriState
     val coverImageUri169State = remember(cardNumber, currentCustomZikir, initialData) { mutableStateOf(currentCustomZikir?.coverImageUri169 ?: initialData?.coverImageUri169) }
@@ -491,35 +477,6 @@ fun ReaderScreenCore(
         label = "filterIntensityAnimation"
     )
 
-    // Image Upload launch actions
-    val coverImagePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        uri?.let {
-            val savedUri = ImageStorageHelper.copyImageToInternalStorage(context, it) ?: it.toString()
-            coverImageUri = savedUri
-        }
-    }
-
-    val coverImage169PickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        uri?.let {
-            val savedUri = ImageStorageHelper.copyImageToInternalStorage(context, it) ?: it.toString()
-            coverImageUri169 = savedUri
-        }
-    }
-
-    val multipleImagePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetMultipleContents()
-    ) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) {
-            val copiedUris = uris.mapNotNull { ImageStorageHelper.copyImageToInternalStorage(context, it) }
-            val merged = (visualNoteImageUris + copiedUris).distinct()
-            visualNoteImageUris = merged
-        }
-    }
-
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val topBarHeight = 56.dp
     val topBarEstimatedHeight = statusBarHeight + topBarHeight
@@ -576,9 +533,6 @@ fun ReaderScreenCore(
     var currentPaginatedPageIndex by remember(zikirKey, contentMode) { mutableIntStateOf(0) }
     var paginationWidthPx by remember(zikirKey) { mutableIntStateOf(0) }
     var paginationHeightPx by remember(zikirKey) { mutableIntStateOf(0) }
-    var pageJumpNonce by remember { mutableIntStateOf(0) }
-    var pageJumpRequest by remember(zikirKey) { mutableStateOf<com.example.ui.components.ExternalPageJumpRequest?>(null) }
-    var showInReaderSearchDialog by remember(zikirKey) { mutableStateOf(false) }
 
     LaunchedEffect(
         zikirKey,
@@ -603,8 +557,8 @@ fun ReaderScreenCore(
             )
         }
     }
-    LaunchedEffect(zikirKey, allPassages, isEditMode) {
-        if (!isEditMode && allPassages.isNotEmpty() &&
+    LaunchedEffect(zikirKey, allPassages) {
+        if (allPassages.isNotEmpty() &&
             com.example.ui.components.filterPassagesForMode(allPassages, contentMode).isEmpty()
         ) {
             val fallbackMode = listOf(
@@ -751,9 +705,9 @@ fun ReaderScreenCore(
 
     val textVerticalOffsetDp = if (isFullScreenMode) effectiveFullTextVerticalOffsetDp else effectiveNormalTextVerticalOffsetDp
     val noteVerticalOffsetDp = if (isFullScreenMode) effectiveNoteFullTextVerticalOffsetDp else effectiveNoteNormalTextVerticalOffsetDp
-    val isOnNotesPage by remember {
+    val isOnNotesPage by remember(allPassages) {
         derivedStateOf {
-            currentPaginatedPages.getOrNull(currentPaginatedPageIndex)?.isNotesOnlyPage == true
+            allPassages.isEmpty() || currentPaginatedPages.getOrNull(currentPaginatedPageIndex)?.isNotesOnlyPage == true
         }
     }
 
@@ -778,20 +732,14 @@ fun ReaderScreenCore(
         String.format("#%02X%02X%02X", (themeColor.red * 255).toInt(), (themeColor.green * 255).toInt(), (themeColor.blue * 255).toInt())
     }
 
-    val editScrollState = rememberScrollState()
-
     // Scroll state trigger
     val isScrolledAwayFromTop by remember {
         derivedStateOf {
-            if (isEditMode) {
-                editScrollState.value > 0
-            } else {
-                isPaginatedScrolledAway
-            }
+            isPaginatedScrolledAway
         }
     }
 
-    val isReaderScrollInProgress = isPaginatedScrollInProgress || editScrollState.isScrollInProgress || isActivityScrolling
+    val isReaderScrollInProgress = isPaginatedScrollInProgress || isActivityScrolling
 
     LaunchedEffect(isReaderScrollInProgress) {
         com.example.MainActivity.isGlobalScrolling = isReaderScrollInProgress
@@ -809,13 +757,13 @@ fun ReaderScreenCore(
         }
     }
 
-    LaunchedEffect(isFullScreenMode, isScrolledAwayFromTop, showCategoryPlacementScreen, showImageViewer, isEditMode) {
+    LaunchedEffect(isFullScreenMode, isScrolledAwayFromTop, showCategoryPlacementScreen, showImageViewer) {
         if (showCategoryPlacementScreen || showImageViewer) return@LaunchedEffect
         val window = (context as? Activity)?.window ?: return@LaunchedEffect
         val insetsController = WindowCompat.getInsetsController(window, view)
         val targetLightStatusBars = !isScrolledAwayFromTop
         insetsController.isAppearanceLightStatusBars = targetLightStatusBars
-        if (isFullScreenMode && !isEditMode) {
+        if (isFullScreenMode) {
             insetsController.hide(WindowInsetsCompat.Type.statusBars())
             insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         } else {
@@ -823,8 +771,8 @@ fun ReaderScreenCore(
         }
     }
 
-    LaunchedEffect(isEditMode, showCategoryPlacementScreen, showImageViewer, showDeleteDialog, zikirId) {
-        if (isEditMode || showCategoryPlacementScreen || showImageViewer || showDeleteDialog) {
+    LaunchedEffect(showCategoryPlacementScreen, showImageViewer, showDeleteDialog, zikirId) {
+        if (showCategoryPlacementScreen || showImageViewer || showDeleteDialog) {
             selectionState = com.example.ui.components.TextSelectionState()
         }
     }
@@ -850,7 +798,6 @@ fun ReaderScreenCore(
     val topBarContentColor = if (isScrolledAwayFromTop) Color.White else Color(0xFF0F172A)
     val iconColorByScroll = if (isScrolledAwayFromTop) Color.White else Color(0xFF0F172A)
     val currentSelectionState by rememberUpdatedState(selectionState)
-    val currentIsNoteEditMode by rememberUpdatedState(isNoteEditMode)
 
     val currentArabicFontFamily = LocalArabicFontFamily.current
     val currentTurkishFontFamily = LocalTurkishFontFamily.current
@@ -896,90 +843,132 @@ fun ReaderScreenCore(
         )
     }
 
+    fun syncNoteMetadataToStore(
+        newTitle: String = cardTitle,
+        newUserNote: String = userNoteText,
+        newVisualImages: List<String> = visualNoteImageUris,
+        newCoverUri: String? = coverImageUri,
+        newCoverUri169: String? = coverImageUri169
+    ) {
+        cardTitle = newTitle
+        visualNoteImageUris = newVisualImages
+        coverImageUri = newCoverUri
+        coverImageUri169 = newCoverUri169
+        val targetCard = canonicalEsmaCardNumber ?: cardNumber
+        val cz = currentCustomZikir
+        if (cz != null) {
+            val updated = cz.copy(
+                title = newTitle.ifBlank { cz.title },
+                userNote = newUserNote,
+                visualNoteImageUris = newVisualImages,
+                coverImageUri = newCoverUri,
+                coverImageUri169 = newCoverUri169
+            )
+            currentCustomZikir = updated
+            onEditZikir?.invoke(updated)
+            if (targetCard != null) {
+                val baseData = ZikirDataStore.getData(targetCard)
+                val updatedCore = baseData.copy(
+                    title = newTitle.takeIf { it.isNotBlank() },
+                    userNote = newUserNote,
+                    visualNoteImageUris = newVisualImages,
+                    coverImageUri = newCoverUri,
+                    coverImageUri169 = newCoverUri169
+                )
+                ZikirDataStore.setAllData(targetCard, updatedCore)
+                saveZikirUserData(context, targetCard, updatedCore)
+                CategoryDataStore.syncCoreEsmaToAllCategories(targetCard, updatedCore)
+            }
+        } else if (targetCard != null) {
+            val baseData = ZikirDataStore.getData(targetCard)
+            val updatedCore = baseData.copy(
+                title = newTitle.takeIf { it.isNotBlank() } ?: baseData.title,
+                userNote = newUserNote,
+                visualNoteImageUris = newVisualImages,
+                coverImageUri = newCoverUri,
+                coverImageUri169 = newCoverUri169
+            )
+            ZikirDataStore.setAllData(targetCard, updatedCore)
+            saveZikirUserData(context, targetCard, updatedCore)
+            CategoryDataStore.syncCoreEsmaToAllCategories(targetCard, updatedCore)
+        }
+    }
+
+    var viewerOverrideImages by remember { mutableStateOf<List<String>?>(null) }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .then(if (isEditMode) Modifier.imePadding() else Modifier)
-            .pointerInput(Unit) {
-                detectTapGestures {
-                    if (currentSelectionState.isSelected || currentSelectionState.editingAnnotationId != null) {
-                        selectionState = TextSelectionState()
-                    } else if (!isEditMode && !currentIsNoteEditMode) {
-                        isFullScreenMode = !isFullScreenMode
+            .then(
+                if (allPassages.isNotEmpty()) {
+                    Modifier.pointerInput(Unit) {
+                        detectTapGestures {
+                            if (currentSelectionState.isSelected || currentSelectionState.editingAnnotationId != null) {
+                                selectionState = TextSelectionState()
+                            } else {
+                                isFullScreenMode = !isFullScreenMode
+                            }
+                        }
                     }
+                } else {
+                    Modifier
                 }
-            }
+            )
             .filterBackground(
                 filterActiveProvider = { animatedFilterIntensity > 0.001f },
                 filterColorIndexProvider = { filterColorIndex },
                 filterIntensityProvider = { animatedFilterIntensity }
             )
     ) {
-        if (isEditMode) {
-            ReaderEditModeContent(
-                editScrollState = editScrollState,
-                topBarEstimatedHeight = topBarEstimatedHeight,
-                themeColor = themeColor,
-                filterActive = filterActive,
-                context = context,
-                readerPrefs = readerPrefs,
-                cardNumber = cardNumber,
-                zikirKey = zikirKey,
-                zikirId = zikirId,
-                onEditZikir = onEditZikir,
-                isEditModeState = isEditModeState,
-                hasBeenEditedState = hasBeenEditedState,
-                currentCustomZikirState = currentCustomZikirState,
-                cardTitleState = cardTitleState,
-                cardSubtitle = cardSubtitle,
-                customNumberTextState = customNumberTextState,
-                arabicReading1State = arabicReading1State,
-                arabicReading2State = arabicReading2State,
-                turkishTranslationState = turkishTranslationState,
-                virtuesAndSecretsState = virtuesAndSecretsState,
-                userNoteText = userNoteText,
-                coverImageUriState = coverImageUriState,
-                coverImageUri169State = coverImageUri169State,
-                visualNoteImageUrisState = visualNoteImageUrisState,
-                selectedArabicTextColorState = selectedArabicTextColorState,
-                localSeparatorStyleState = localSeparatorStyleState,
-                localSeparatorSizeState = localSeparatorSizeState,
-                localSeparatorColorIdState = localSeparatorColorIdState,
-                titleAlignState = titleAlignState,
-                arabic1AlignState = arabic1AlignState,
-                arabic2AlignState = arabic2AlignState,
-                turkishAlignState = turkishAlignState,
-                virtuesTrAlignState = virtuesTrAlignState,
-                virtuesArAlignState = virtuesArAlignState,
-                titleAlignKey = titleAlignKey,
-                arabic1AlignKey = arabic1AlignKey,
-                arabic2AlignKey = arabic2AlignKey,
-                turkishAlignKey = turkishAlignKey,
-                virtuesTrAlignKey = virtuesTrAlignKey,
-                virtuesArAlignKey = virtuesArAlignKey,
-                coverImagePickerLauncher = coverImagePickerLauncher,
-                coverImage169PickerLauncher = coverImage169PickerLauncher,
-                multipleImagePickerLauncher = multipleImagePickerLauncher
-            )
-
-
-        } else {
-            val virtuesBlocks = remember(virtuesAndSecrets) { parseVirtuesAndSecrets(virtuesAndSecrets) }
-
-            LaunchedEffect(arabicReading1, virtuesAndSecrets, localSeparatorStyle, localSeparatorSize, localSeparatorColorId) {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    prewarmReaderContentCache(
-                        arabicReading1 = arabicReading1,
-                        virtuesAndSecrets = virtuesAndSecrets,
-                        overrideStyle = localSeparatorStyle,
-                        overrideSize = localSeparatorSize,
-                        overrideColorId = localSeparatorColorId,
-                        isVirtuesCleaned = true
-                    )
-                }
+        LaunchedEffect(arabicReading1, virtuesAndSecrets, localSeparatorStyle, localSeparatorSize, localSeparatorColorId) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                prewarmReaderContentCache(
+                    arabicReading1 = arabicReading1,
+                    virtuesAndSecrets = virtuesAndSecrets,
+                    overrideStyle = localSeparatorStyle,
+                    overrideSize = localSeparatorSize,
+                    overrideColorId = localSeparatorColorId,
+                    isVirtuesCleaned = true
+                )
             }
+        }
 
-        // --- MAIN PAGINATED BOOK READ MODE LAYOUT ---
+        if (allPassages.isEmpty()) {
+            key(zikirKey) {
+                com.example.ui.notes.NotesEditorWorkspace(
+                    zikirKey = zikirKey,
+                    cardNumber = canonicalEsmaCardNumber ?: cardNumber,
+                    initialTitle = cardTitle,
+                    legacyUserNote = userNoteText,
+                    legacyVisualImages = visualNoteImageUris,
+                    coverImageUri = coverImageUri,
+                    coverImageUri169 = coverImageUri169,
+                    themeColor = themeColor,
+                    topContentPadding = animatedTopPadding,
+                    noteFontSizePx = noteFontSizePx,
+                    noteLineSpacingOffset = effectiveNoteLineSpacingOffset,
+                    noteLetterSpacingOffset = effectiveNoteLetterSpacingOffset,
+                    noteVerticalOffsetDp = noteVerticalOffsetDp,
+                    isInlineEmbeddedMode = false,
+                    onTitleSynced = { syncNoteMetadataToStore(newTitle = it) },
+                    onLegacyNoteSynced = { syncNoteMetadataToStore(newUserNote = it) },
+                    onVisualImagesSynced = { syncNoteMetadataToStore(newVisualImages = it) },
+                    onCoverChanged = { fullUri, uri169 ->
+                        syncNoteMetadataToStore(newCoverUri = fullUri, newCoverUri169 = uri169)
+                    },
+                    onOpenImageViewer = { imgs, idx ->
+                        viewerOverrideImages = imgs
+                        selectedImageIndex = idx
+                        showImageViewer = true
+                    },
+                    onScrollSignalsChanged = { scrolledAway, inProgress ->
+                        isPaginatedScrolledAway = scrolledAway
+                        isPaginatedScrollInProgress = inProgress
+                    }
+                )
+            }
+        } else {
+            // --- MAIN PAGINATED BOOK READ MODE LAYOUT ---
             key(zikirKey) {
                 com.example.ui.components.PaginatedBookReader(
                     zikirKey = zikirKey,
@@ -990,7 +979,7 @@ fun ReaderScreenCore(
                     selectionState = selectionState,
                     onSelectionChange = { selectionState = it },
                     onClearSelection = { selectionState = TextSelectionState() },
-                    isEditMode = isEditMode,
+                    isEditMode = false,
                     isFullScreenMode = isFullScreenMode,
                     onToggleFullScreen = { isFullScreenMode = !isFullScreenMode },
                     isActivityScrolling = isActivityScrolling,
@@ -999,29 +988,14 @@ fun ReaderScreenCore(
                     themeColor = themeColor,
                     visualNoteImageUris = visualNoteImageUris,
                     onImageClick = { idx ->
+                        viewerOverrideImages = null
                         selectedImageIndex = idx
                         showImageViewer = true
                     },
                     userNoteText = userNoteText,
-                    isNoteEditMode = isNoteEditMode,
-                    onUserNoteChange = { userNoteText = it },
-                    onNoteEditToggleSave = {
-                        doHaptic()
-                        if (isNoteEditMode) {
-                            if (currentCustomZikir != null) {
-                                val updated = currentCustomZikir!!.copy(userNote = userNoteText)
-                                currentCustomZikir = updated
-                                onEditZikir?.invoke(updated)
-                            } else if (cardNumber != null) {
-                                val current = ZikirDataStore.getData(cardNumber)
-                                val updated = current.copy(userNote = userNoteText)
-                                ZikirDataStore.setAllData(cardNumber, updated)
-                                saveZikirUserData(context, cardNumber, updated)
-                                CategoryDataStore.syncCoreEsmaToAllCategories(cardNumber, updated, selectedArabicTextColor)
-                            }
-                        }
-                        isNoteEditMode = !isNoteEditMode
-                    },
+                    isNoteEditMode = false,
+                    onUserNoteChange = {},
+                    onNoteEditToggleSave = {},
                     onScrollSignalsChanged = { scrolledAway, inProgress ->
                         isPaginatedScrolledAway = scrolledAway
                         isPaginatedScrollInProgress = inProgress
@@ -1034,7 +1008,7 @@ fun ReaderScreenCore(
                             com.example.ui.components.saveReaderContentMode(context, zikirKey, newMode)
                         }
                     },
-                    externalPageJumpRequest = pageJumpRequest,
+                    externalPageJumpRequest = null,
                     onPagesUpdated = { pgs, idx ->
                         currentPaginatedPages = pgs
                         currentPaginatedPageIndex = idx
@@ -1058,7 +1032,48 @@ fun ReaderScreenCore(
                     noteLineSpacingOffset = effectiveNoteLineSpacingOffset,
                     noteLetterSpacingOffset = effectiveNoteLetterSpacingOffset,
                     noteVerticalOffsetDp = noteVerticalOffsetDp,
-                    trackerCardNumber = canonicalEsmaCardNumber ?: cardNumber
+                    trackerCardNumber = canonicalEsmaCardNumber ?: cardNumber,
+                    trailingNotesContent = {
+                        com.example.ui.notes.NotesEditorWorkspace(
+                            zikirKey = zikirKey,
+                            cardNumber = canonicalEsmaCardNumber ?: cardNumber,
+                            initialTitle = cardTitle,
+                            legacyUserNote = userNoteText,
+                            legacyVisualImages = visualNoteImageUris,
+                            coverImageUri = coverImageUri,
+                            coverImageUri169 = coverImageUri169,
+                            themeColor = themeColor,
+                            topContentPadding = 0.dp,
+                            noteFontSizePx = noteFontSizePx,
+                            noteLineSpacingOffset = effectiveNoteLineSpacingOffset,
+                            noteLetterSpacingOffset = effectiveNoteLetterSpacingOffset,
+                            noteVerticalOffsetDp = noteVerticalOffsetDp,
+                            isInlineEmbeddedMode = true,
+                            onTitleSynced = { syncNoteMetadataToStore(newTitle = it) },
+                            onLegacyNoteSynced = { syncNoteMetadataToStore(newUserNote = it) },
+                            onVisualImagesSynced = { syncNoteMetadataToStore(newVisualImages = it) },
+                            onCoverChanged = { fullUri, uri169 ->
+                                syncNoteMetadataToStore(newCoverUri = fullUri, newCoverUri169 = uri169)
+                            },
+                            onOpenImageViewer = { imgs, idx ->
+                                viewerOverrideImages = imgs
+                                selectedImageIndex = idx
+                                showImageViewer = true
+                            },
+                            onScrollSignalsChanged = { _, _ -> }
+                        )
+                    }
+                )
+            }
+            if (isOnNotesPage && ElementVisibilityManager.showNotesBottomBar) {
+                com.example.ui.notes.XiaomiNotesBottomToolbar(
+                    isRecordingAudio = com.example.ui.notes.ActiveNotesToolsController.isRecordingAudio,
+                    isFormatBarOpen = com.example.ui.notes.ActiveNotesToolsController.isFormatBarOpen,
+                    themeColor = themeColor,
+                    onToolClick = { com.example.ui.notes.ActiveNotesToolsController.triggerTool(it) },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .zIndex(40f)
                 )
             }
         }
@@ -1247,8 +1262,7 @@ fun ReaderScreenCore(
 
         AttachReaderControllersBridge(
             zikirKey = zikirKey,
-            isEditMode = isEditMode,
-            isModalOverlayOpen = showCategoryPlacementScreen || showImageViewer || showDeleteDialog || showInReaderSearchDialog,
+            isModalOverlayOpen = showCategoryPlacementScreen || showImageViewer || showDeleteDialog,
             contentMode = contentMode,
             activeToolsScopeKey = activeToolsScopeKey,
             availableReaderModes = availableReaderModes,
@@ -1269,11 +1283,6 @@ fun ReaderScreenCore(
             },
             onSelectMode = onSelectReaderMode,
             onOpenCategory = onOpenReaderCategory,
-            onOpenSearch = {
-                doHaptic()
-                selectionState = TextSelectionState()
-                showInReaderSearchDialog = true
-            },
             onChangeFontSize = onChangeReaderFontSize,
             onResetFontSize = onResetReaderFontSize,
             onChangeLetterSpacing = onChangeReaderLetterSpacing,
@@ -1286,7 +1295,6 @@ fun ReaderScreenCore(
 
         ReaderTopOverlayBar(
             isFullScreenMode = isFullScreenMode,
-            isEditMode = isEditMode,
             isScrolledAwayFromTop = isScrolledAwayFromTop,
             topBarEstimatedHeight = topBarEstimatedHeight,
             readModeTopBarHeight = readModeTopBarHeight,
@@ -1299,37 +1307,6 @@ fun ReaderScreenCore(
             showDeleteAction = ElementVisibilityManager.showDeleteButton && onDeleteZikir != null,
             filterActive = filterActive,
             filterColor = ReadingFilterManager.filterColors[filterColorIndex],
-            onSaveEdit = {
-                isEditMode = false
-                hasBeenEdited = true
-                saveReaderZikirChanges(
-                    context = context,
-                    zikirKey = zikirKey,
-                    cardNumber = cardNumber,
-                    currentCustomZikirState = currentCustomZikirState,
-                    onEditZikir = onEditZikir,
-                    cardTitle = cardTitle,
-                    cardSubtitle = cardSubtitle,
-                    customNumberText = customNumberText,
-                    arabicReading1 = arabicReading1,
-                    arabicReading2 = arabicReading2,
-                    turkishTranslation = turkishTranslation,
-                    virtuesAndSecrets = virtuesAndSecrets,
-                    userNoteText = userNoteText,
-                    coverImageUri = coverImageUri,
-                    coverImageUri169 = coverImageUri169,
-                    visualNoteImageUris = visualNoteImageUris,
-                    selectedArabicTextColor = selectedArabicTextColor,
-                    localSeparatorStyle = localSeparatorStyle,
-                    localSeparatorSize = localSeparatorSize,
-                    localSeparatorColorId = localSeparatorColorId,
-                    saveSeparators = false
-                )
-            },
-            onEnterEditMode = {
-                isEditMode = true
-                selectionState = TextSelectionState()
-            },
             onDeleteClick = { showDeleteDialog = true },
             onNotificationClick = {
                 doHaptic()
@@ -1339,19 +1316,8 @@ fun ReaderScreenCore(
                 } else null
                 showPageReminderDialog = true
             },
-            onSearchClick = {
-                doHaptic()
-                selectionState = TextSelectionState()
-                showInReaderSearchDialog = true
-            },
             onFilterClick = { showFilterDialog = true },
-            onCloseClick = {
-                if (isEditMode) {
-                    isEditMode = false
-                } else {
-                    onBack()
-                }
-            }
+            onCloseClick = { onBack() }
         )
 
         com.example.ui.components.GlobalAdvancedSelectionToolbar(
@@ -1359,7 +1325,7 @@ fun ReaderScreenCore(
             onSelectionChange = { selectionState = it },
             onClearSelection = { selectionState = com.example.ui.components.TextSelectionState() },
             isScrollInProgress = isReaderScrollInProgress,
-            visible = !isEditMode && !showCategoryPlacementScreen && !showImageViewer && !showDeleteDialog && !showFilterDialog && !showInReaderSearchDialog,
+            visible = !showCategoryPlacementScreen && !showImageViewer && !showDeleteDialog && !showFilterDialog,
             zikirKey = zikirKey,
             contentMode = contentMode,
             currentPages = currentPaginatedPages,
@@ -1367,33 +1333,8 @@ fun ReaderScreenCore(
         )
 
         ReaderModalOverlays(
-            showInReaderSearchDialog = showInReaderSearchDialog,
-            isEditMode = isEditMode,
-            zikirKey = zikirKey,
             cardTitle = cardTitle,
-            allPassages = allPassages,
-            hasBeenEdited = hasBeenEdited,
-            styleConfig = readerStyleConfig,
-            paginationWidthPx = paginationWidthPx,
-            paginationHeightPx = paginationHeightPx,
-            userNoteText = userNoteText,
-            currentPaginatedPages = currentPaginatedPages,
-            contentMode = contentMode,
             themeColor = themeColor,
-            onSelectSearchResult = { targetMode, targetIdx ->
-                if (contentMode != targetMode) {
-                    selectionState = TextSelectionState()
-                    contentMode = targetMode
-                    com.example.ui.components.saveReaderContentMode(context, zikirKey, targetMode)
-                }
-                pageJumpNonce++
-                pageJumpRequest = com.example.ui.components.ExternalPageJumpRequest(
-                    targetMode = targetMode,
-                    targetPageIndex = targetIdx,
-                    nonce = pageJumpNonce
-                )
-            },
-            onDismissSearch = { showInReaderSearchDialog = false },
             showFilterDialog = showFilterDialog,
             topBarEstimatedHeight = topBarEstimatedHeight,
             filterActive = filterActive,
@@ -1404,9 +1345,12 @@ fun ReaderScreenCore(
             onFilterColorIndexChange = { ReadingFilterManager.setColorIndex(context, it) },
             onDismissFilter = { showFilterDialog = false },
             showImageViewer = showImageViewer,
-            visualNoteImageUris = visualNoteImageUris,
+            visualNoteImageUris = viewerOverrideImages ?: visualNoteImageUris,
             selectedImageIndex = selectedImageIndex,
-            onDismissImageViewer = { showImageViewer = false },
+            onDismissImageViewer = {
+                showImageViewer = false
+                viewerOverrideImages = null
+            },
             showDeleteDialog = showDeleteDialog,
             onConfirmDelete = {
                 showDeleteDialog = false
