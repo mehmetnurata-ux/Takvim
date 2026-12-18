@@ -160,7 +160,8 @@ data class DrawingTextBoxData(
     val normX: Float,
     val normY: Float,
     val colorHex: String = "#1E293B",
-    val fontSizeSp: Float = 18f
+    val fontSizeSp: Float = 18f,
+    val rotationDeg: Float = 0f
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -169,6 +170,7 @@ data class DrawingTextBoxData(
         put("ny", normY.toDouble())
         put("color", colorHex)
         put("fs", fontSizeSp.toDouble())
+        put("rot", rotationDeg.toDouble())
     }
 
     companion object {
@@ -180,7 +182,8 @@ data class DrawingTextBoxData(
                 normX = obj.optDouble("nx", 0.25).toFloat(),
                 normY = obj.optDouble("ny", 0.25).toFloat(),
                 colorHex = obj.optString("color", "#1E293B"),
-                fontSizeSp = obj.optDouble("fs", 18.0).toFloat()
+                fontSizeSp = obj.optDouble("fs", 18.0).toFloat(),
+                rotationDeg = obj.optDouble("rot", 0.0).toFloat()
             )
         }
     }
@@ -221,7 +224,7 @@ data class DrawingSceneSnapshot(
     val strokes: List<DrawingStrokeData> = emptyList(),
     val textBoxes: List<DrawingTextBoxData> = emptyList(),
     val images: List<DrawingImageItemData> = emptyList(),
-    val showDotGrid: Boolean = true,
+    val showDotGrid: Boolean = false,
     val canvasAspectRatio: Float = 1.1f
 ) {
     val isEmpty: Boolean
@@ -266,7 +269,7 @@ data class DrawingSceneSnapshot(
                 strokes = strokes,
                 textBoxes = texts,
                 images = imgs,
-                showDotGrid = obj.optBoolean("dots", true),
+                showDotGrid = obj.optBoolean("dots", false),
                 canvasAspectRatio = obj.optDouble("ar", 1.1).toFloat().coerceIn(0.6f, 2.0f)
             )
         }
@@ -318,7 +321,9 @@ sealed interface NoteBlock {
 
     data class DrawingBlock(
         override val id: String = UUID.randomUUID().toString(),
-        val scene: DrawingSceneSnapshot
+        val scene: DrawingSceneSnapshot,
+        val caption: String = "",
+        val widthFraction: Float = 1.0f
     ) : NoteBlock
 }
 
@@ -333,7 +338,8 @@ data class NotesDocument(
             is NoteBlock.TextBlock -> block.text.length
             is NoteBlock.ChecklistBlock -> block.text.length
             is NoteBlock.ImageBlock -> block.caption.length
-            is NoteBlock.VoiceBlock, is NoteBlock.DrawingBlock -> 0
+            is NoteBlock.DrawingBlock -> block.caption.length
+            is NoteBlock.VoiceBlock -> 0
         }
     }
 
@@ -521,6 +527,8 @@ object NotesDocumentStore {
                 is NoteBlock.DrawingBlock -> {
                     obj.put("kind", "drawing")
                     obj.put("scene", block.scene.toJson())
+                    if (block.caption.isNotEmpty()) obj.put("caption", block.caption)
+                    if (block.widthFraction < 0.99f) obj.put("wf", block.widthFraction.toDouble())
                 }
             }
             arr.put(obj)
@@ -626,7 +634,9 @@ object NotesDocumentStore {
                             add(
                                 NoteBlock.DrawingBlock(
                                     id = id,
-                                    scene = DrawingSceneSnapshot.fromJson(sceneObj)
+                                    scene = DrawingSceneSnapshot.fromJson(sceneObj),
+                                    caption = obj.optString("caption", ""),
+                                    widthFraction = obj.optDouble("wf", 1.0).toFloat().coerceIn(0.45f, 1.0f)
                                 )
                             )
                         }

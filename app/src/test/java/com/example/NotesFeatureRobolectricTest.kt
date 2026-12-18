@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.example.ui.notes.DrawingPenTool
 import com.example.ui.notes.DrawingPointData
@@ -38,7 +39,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [36])
 class NotesFeatureRobolectricTest {
 
     @get:Rule
@@ -69,6 +70,8 @@ class NotesFeatureRobolectricTest {
                 NoteBlock.ImageBlock(id = "i1", uris = listOf("file:///tmp/pic1.jpg")),
                 NoteBlock.DrawingBlock(
                     id = "d1",
+                    caption = "Çizim açıklaması",
+                    widthFraction = 0.72f,
                     scene = DrawingSceneSnapshot(
                         strokes = listOf(
                             DrawingStrokeData(
@@ -80,7 +83,13 @@ class NotesFeatureRobolectricTest {
                             )
                         ),
                         textBoxes = listOf(
-                            DrawingTextBoxData(id = "tb1", text = "Şema", normX = 0.2f, normY = 0.3f)
+                            DrawingTextBoxData(
+                                id = "tb1",
+                                text = "Şema",
+                                normX = 0.2f,
+                                normY = 0.3f,
+                                rotationDeg = 18.5f
+                            )
                         ),
                         showDotGrid = true
                     )
@@ -99,8 +108,13 @@ class NotesFeatureRobolectricTest {
         assertTrue((restored.blocks[2] as NoteBlock.ChecklistBlock).isChecked)
         assertEquals(14L, (restored.blocks[3] as NoteBlock.VoiceBlock).durationSec)
         assertEquals(3, (restored.blocks[3] as NoteBlock.VoiceBlock).waveform.size)
-        assertEquals(1, (restored.blocks[5] as NoteBlock.DrawingBlock).scene.strokes.size)
-        assertEquals("Şema", (restored.blocks[5] as NoteBlock.DrawingBlock).scene.textBoxes.first().text)
+        val restoredDrawing = restored.blocks[5] as NoteBlock.DrawingBlock
+        assertEquals(1, restoredDrawing.scene.strokes.size)
+        assertEquals("Çizim açıklaması", restoredDrawing.caption)
+        assertEquals(0.72f, restoredDrawing.widthFraction, 0.01f)
+        val restoredBox = restoredDrawing.scene.textBoxes.first()
+        assertEquals("Şema", restoredBox.text)
+        assertEquals(18.5f, restoredBox.rotationDeg, 0.01f)
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
@@ -125,14 +139,35 @@ class NotesFeatureRobolectricTest {
         composeTestRule.onNodeWithTag("notes_toolbar_${NotesToolKind.TEXT_FORMAT.key}").performClick()
         composeTestRule.onNodeWithTag("xiaomi_text_format_panel").assertIsDisplayed()
 
-        // Çizim düğmesiyle tuvali ve çift modlu silgiyi aç
+        // Çizim düğmesiyle tuvali aç ve Xiaomi palet, kalem ayarları, silgi modları, zemin seçiciyi doğrula
         composeTestRule.onNodeWithTag("notes_toolbar_${NotesToolKind.DRAWING.key}").performClick()
         composeTestRule.onNodeWithTag("notes_drawing_overlay").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("drawing_tool_${DrawingPenTool.ERASER.key}").performClick()
+
+        // Renk paleti popup
+        composeTestRule.onNodeWithTag("drawing_color_picker_btn").performClick()
+        composeTestRule.onNodeWithTag("drawing_color_palette_popup").assertIsDisplayed()
+
+        // Seçili kaleme tekrar basınca şeffaflık + 5 boyut ayarları açılır
+        composeTestRule.onNodeWithTag("drawing_tool_${DrawingPenTool.PENCIL.key}").performClick()
+        composeTestRule.onNodeWithTag("drawing_pen_settings_popup").assertIsDisplayed()
+
+        // Zemin seçici (Noktalı / Beyaz) popup
+        composeTestRule.onNodeWithTag("drawing_accessory_background").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("drawing_bg_mode_popup").assertIsDisplayed()
+
+        // Çift modlu silgi
+        composeTestRule.onNodeWithTag("drawing_tool_${DrawingPenTool.ERASER.key}").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("drawing_tool_${DrawingPenTool.ERASER.key}").performClick()
         composeTestRule.onNodeWithTag("drawing_eraser_mode_popup").assertIsDisplayed()
         composeTestRule.onNodeWithTag("eraser_mode_magnetic").assertIsDisplayed()
         composeTestRule.onNodeWithTag("eraser_mode_fine").assertIsDisplayed()
+
+        // Tam ekran modunda sol kalem düğmesi ile alt takımı açıp × ile tekrar kapatma
+        composeTestRule.onNodeWithTag("drawing_fullscreen_btn").performClick()
+        composeTestRule.onNodeWithTag("drawing_fullscreen_pencil_btn").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("drawing_fullscreen_toolbar_close_btn").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("drawing_fullscreen_pencil_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawing_fullscreen_exit_btn").performClick()
         composeTestRule.onNodeWithTag("drawing_confirm_btn").performClick()
 
         // Alt bar ayardan gizlendiğinde kaybolur

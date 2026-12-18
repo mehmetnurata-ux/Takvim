@@ -92,6 +92,7 @@ object ElementVisibilityManager {
     var showAlignmentPill by mutableStateOf(true)
     var keepScreenOnDuringReading by mutableStateOf(false)
     var showNotesBottomBar by mutableStateOf(true)
+    var showNotesDotGrid by mutableStateOf(false)
 
     // Kart Görünümü Öğeleri
     var showCustomCoverImages by mutableStateOf(true)
@@ -281,6 +282,7 @@ object ElementVisibilityManager {
         showAlignmentPill = prefs.getBoolean("reader_show_alignment_pill", true)
         keepScreenOnDuringReading = prefs.getBoolean("reader_keep_screen_on", false)
         showNotesBottomBar = prefs.getBoolean("notes_show_bottom_bar", true)
+        showNotesDotGrid = prefs.getBoolean("notes_show_dot_grid", false)
 
         showCustomCoverImages = prefs.getBoolean("card_show_custom_cover_images", true)
         showCardTitle = prefs.getBoolean("card_show_title", true)
@@ -449,6 +451,11 @@ object ElementVisibilityManager {
     fun setNotesBottomBarVisible(context: Context, visible: Boolean) {
         showNotesBottomBar = visible
         save(context, "notes_show_bottom_bar", visible)
+    }
+
+    fun setNotesDotGridVisible(context: Context, visible: Boolean) {
+        showNotesDotGrid = visible
+        save(context, "notes_show_dot_grid", visible)
     }
 
     fun setCustomCoverImagesVisible(context: Context, visible: Boolean) {

@@ -8,6 +8,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,8 +56,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -129,6 +137,8 @@ fun NotesEditorWorkspace(
     var showMediaSheet by remember(zikirKey) { mutableStateOf(false) }
     var editingDrawingBlockId by remember(zikirKey) { mutableStateOf<String?>(null) }
     var isDrawingOverlayOpen by remember(zikirKey) { mutableStateOf(false) }
+    var selectedDrawingBlockId by remember(zikirKey) { mutableStateOf<String?>(null) }
+    var editingDrawingCaptionBlockId by remember(zikirKey) { mutableStateOf<String?>(null) }
     var pendingTextSelection by remember { mutableStateOf(TextRange.Zero) }
 
     val listState = rememberLazyListState()
@@ -418,7 +428,7 @@ fun NotesEditorWorkspace(
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .notesDotGridOverlay()
+                .then(if (ElementVisibilityManager.showNotesDotGrid) Modifier.notesDotGridOverlay() else Modifier)
                 .padding(top = 10.dp, bottom = 14.dp)
                 .offset(y = noteVerticalOffsetDp.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -472,8 +482,43 @@ fun NotesEditorWorkspace(
                         }
                     },
                     onEditDrawing = { drawBlock ->
+                        selectedDrawingBlockId = null
                         editingDrawingBlockId = drawBlock.id
                         isDrawingOverlayOpen = true
+                    },
+                    isDrawingSelected = selectedDrawingBlockId == block.id,
+                    isDrawingCaptionEditing = editingDrawingCaptionBlockId == block.id,
+                    onToggleDrawingSelected = {
+                        selectedDrawingBlockId = if (selectedDrawingBlockId == block.id) null else block.id
+                    },
+                    onToggleDrawingCaption = {
+                        editingDrawingCaptionBlockId = if (editingDrawingCaptionBlockId == block.id) null else block.id
+                        selectedDrawingBlockId = null
+                    },
+                    onResizeDrawing = { drawBlock ->
+                        val nextScale = when {
+                            drawBlock.widthFraction >= 0.90f -> 0.72f
+                            drawBlock.widthFraction >= 0.65f -> 0.50f
+                            else -> 1.0f
+                        }
+                        replaceBlock(drawBlock.id) { (it as NoteBlock.DrawingBlock).copy(widthFraction = nextScale) }
+                    },
+                    onSaveDrawingToGallery = { drawBlock ->
+                        val saved = saveDrawingSceneToGallery(context, drawBlock.scene)
+                        Toast.makeText(
+                            context,
+                            if (saved) "Çizim galeriye kaydedildi" else "Çizim kaydedilemedi",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        selectedDrawingBlockId = null
+                    },
+                    onDuplicateDrawing = { drawBlock ->
+                        insertBlockAfter(
+                            drawBlock.id,
+                            drawBlock.copy(id = java.util.UUID.randomUUID().toString())
+                        )
+                        selectedDrawingBlockId = null
+                        Toast.makeText(context, "Çizim kopyalandı", Toast.LENGTH_SHORT).show()
                     },
                     onOpenImages = { uris, imgIdx ->
                         val all = document.allEmbeddedImageUris().ifEmpty { uris }
@@ -497,7 +542,7 @@ fun NotesEditorWorkspace(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .notesDotGridOverlay()
+                .then(if (ElementVisibilityManager.showNotesDotGrid) Modifier.notesDotGridOverlay() else Modifier)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
@@ -569,8 +614,43 @@ fun NotesEditorWorkspace(
                                 }
                             },
                             onEditDrawing = { drawBlock ->
+                                selectedDrawingBlockId = null
                                 editingDrawingBlockId = drawBlock.id
                                 isDrawingOverlayOpen = true
+                            },
+                            isDrawingSelected = selectedDrawingBlockId == block.id,
+                            isDrawingCaptionEditing = editingDrawingCaptionBlockId == block.id,
+                            onToggleDrawingSelected = {
+                                selectedDrawingBlockId = if (selectedDrawingBlockId == block.id) null else block.id
+                            },
+                            onToggleDrawingCaption = {
+                                editingDrawingCaptionBlockId = if (editingDrawingCaptionBlockId == block.id) null else block.id
+                                selectedDrawingBlockId = null
+                            },
+                            onResizeDrawing = { drawBlock ->
+                                val nextScale = when {
+                                    drawBlock.widthFraction >= 0.90f -> 0.72f
+                                    drawBlock.widthFraction >= 0.65f -> 0.50f
+                                    else -> 1.0f
+                                }
+                                replaceBlock(drawBlock.id) { (it as NoteBlock.DrawingBlock).copy(widthFraction = nextScale) }
+                            },
+                            onSaveDrawingToGallery = { drawBlock ->
+                                val saved = saveDrawingSceneToGallery(context, drawBlock.scene)
+                                Toast.makeText(
+                                    context,
+                                    if (saved) "Çizim galeriye kaydedildi" else "Çizim kaydedilemedi",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                selectedDrawingBlockId = null
+                            },
+                            onDuplicateDrawing = { drawBlock ->
+                                insertBlockAfter(
+                                    drawBlock.id,
+                                    drawBlock.copy(id = java.util.UUID.randomUUID().toString())
+                                )
+                                selectedDrawingBlockId = null
+                                Toast.makeText(context, "Çizim kopyalandı", Toast.LENGTH_SHORT).show()
                             },
                             onOpenImages = { uris, imgIdx ->
                                 val all = document.allEmbeddedImageUris().ifEmpty { uris }
@@ -691,7 +771,7 @@ fun NotesEditorWorkspace(
                 .zIndex(250f)
         ) {
             NotesDrawingCanvasOverlay(
-                initialScene = editingBlock?.scene ?: DrawingSceneSnapshot(),
+                initialScene = editingBlock?.scene ?: DrawingSceneSnapshot(showDotGrid = ElementVisibilityManager.showNotesDotGrid),
                 themeColor = themeColor,
                 onConfirm = { newScene ->
                     isDrawingOverlayOpen = false
@@ -739,6 +819,13 @@ private fun NoteBlockItemView(
     onDelete: () -> Unit,
     onInsertAction: (NotesToolKind) -> Unit,
     onEditDrawing: (NoteBlock.DrawingBlock) -> Unit,
+    isDrawingSelected: Boolean,
+    isDrawingCaptionEditing: Boolean,
+    onToggleDrawingSelected: () -> Unit,
+    onToggleDrawingCaption: () -> Unit,
+    onResizeDrawing: (NoteBlock.DrawingBlock) -> Unit,
+    onSaveDrawingToGallery: (NoteBlock.DrawingBlock) -> Unit,
+    onDuplicateDrawing: (NoteBlock.DrawingBlock) -> Unit,
     onOpenImages: (List<String>, Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1054,33 +1141,72 @@ private fun NoteBlockItemView(
             }
 
             is NoteBlock.DrawingBlock -> {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(block.widthFraction.coerceIn(0.45f, 1.0f))
+                            .align(Alignment.CenterHorizontally)
+                    ) {
                         DrawingThumbnailPreview(
                             scene = block.scene,
-                            modifier = Modifier.clickable { onEditDrawing(block) }
-                        )
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.92f),
-                            border = BorderStroke(0.5.dp, Color(0xFFE2E8F0)),
+                            isSelected = isDrawingSelected,
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(8.dp)
-                                .minimumInteractiveComponentSize()
-                                .clip(CircleShape)
-                                .clickable { onEditDrawing(block) }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Çizimi Düzenle",
-                                tint = Color(0xFF334155),
+                                .clickable { onToggleDrawingSelected() }
+                                .testTag("drawing_block_preview_${block.id}")
+                        )
+
+                        if (isDrawingSelected) {
+                            NotesDrawingSelectionToolbar(
+                                isCompactSize = block.widthFraction < 0.90f,
+                                onAddCaption = onToggleDrawingCaption,
+                                onEdit = { onEditDrawing(block) },
+                                onResize = { onResizeDrawing(block) },
+                                onSaveToGallery = { onSaveDrawingToGallery(block) },
+                                onDuplicate = { onDuplicateDrawing(block) },
+                                onDelete = onDelete,
                                 modifier = Modifier
-                                    .padding(7.dp)
-                                    .size(16.dp)
+                                    .align(Alignment.Center)
+                                    .padding(horizontal = 8.dp)
                             )
                         }
                     }
+
+                    if (block.caption.isNotEmpty() || isDrawingCaptionEditing) {
+                        BasicTextField(
+                            value = block.caption,
+                            onValueChange = { onUpdateBlock(block.copy(caption = it)) },
+                            textStyle = TextStyle(
+                                fontFamily = LocalTurkishFontFamily.current,
+                                fontSize = 13.5.sp,
+                                color = Color(0xFF475569)
+                            ),
+                            cursorBrush = SolidColor(themeColor),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp)
+                                .testTag("drawing_block_caption_input"),
+                            decorationBox = { inner ->
+                                Box {
+                                    if (block.caption.isEmpty()) {
+                                        Text(
+                                            text = "Çizime not ekleyin...",
+                                            style = TextStyle(
+                                                fontFamily = LocalTurkishFontFamily.current,
+                                                fontSize = 13.5.sp,
+                                                color = Color(0xFF94A3B8)
+                                            )
+                                        )
+                                    }
+                                    inner()
+                                }
+                            }
+                        )
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
@@ -1126,4 +1252,216 @@ private fun computeNumberedIndex(blocks: List<NoteBlock>, targetIndex: Int): Int
         }
     }
     return count.coerceAtLeast(1)
+}
+
+@Composable
+private fun NotesDrawingSelectionToolbar(
+    isCompactSize: Boolean,
+    onAddCaption: () -> Unit,
+    onEdit: () -> Unit,
+    onResize: () -> Unit,
+    onSaveToGallery: () -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White,
+        shadowElevation = 8.dp,
+        border = BorderStroke(0.5.dp, Color(0xFFE5E7EB)),
+        modifier = modifier.testTag("drawing_selection_toolbar")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val ink = Color(0xFF1F2937)
+
+            // 1) Not / Açıklama ekle
+            DrawingToolbarIconAction(
+                tag = "drawing_action_caption",
+                onClick = onAddCaption
+            ) {
+                Canvas(modifier = Modifier.size(20.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val st = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val bubble = Path().apply {
+                        moveTo(w * 0.14f, h * 0.20f)
+                        lineTo(w * 0.86f, h * 0.20f)
+                        lineTo(w * 0.86f, h * 0.72f)
+                        lineTo(w * 0.42f, h * 0.72f)
+                        lineTo(w * 0.22f, h * 0.88f)
+                        lineTo(w * 0.22f, h * 0.72f)
+                        lineTo(w * 0.14f, h * 0.72f)
+                        close()
+                    }
+                    drawPath(path = bubble, color = ink, style = st)
+                    drawLine(ink, Offset(w * 0.30f, h * 0.39f), Offset(w * 0.70f, h * 0.39f), st.width, StrokeCap.Round)
+                    drawLine(ink, Offset(w * 0.30f, h * 0.54f), Offset(w * 0.58f, h * 0.54f), st.width, StrokeCap.Round)
+                }
+            }
+
+            // 2) Çizimi tekrar düzenlemeye gönder (dalgalı çizgi)
+            DrawingToolbarIconAction(
+                tag = "drawing_action_edit",
+                onClick = onEdit
+            ) {
+                Canvas(modifier = Modifier.size(20.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val st = Stroke(width = 1.7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val wave = Path().apply {
+                        moveTo(w * 0.12f, h * 0.62f)
+                        quadraticTo(w * 0.36f, h * 0.06f, w * 0.52f, h * 0.48f)
+                        quadraticTo(w * 0.64f, h * 0.80f, w * 0.72f, h * 0.58f)
+                        quadraticTo(w * 0.79f, h * 0.44f, w * 0.88f, h * 0.78f)
+                    }
+                    drawPath(path = wave, color = ink, style = st)
+                }
+            }
+
+            // 3) Boyut ayarlama (içe / dışa köşe okları)
+            DrawingToolbarIconAction(
+                tag = "drawing_action_resize",
+                onClick = onResize
+            ) {
+                Canvas(modifier = Modifier.size(20.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val st = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    drawRoundRect(
+                        color = ink,
+                        topLeft = Offset(w * 0.12f, h * 0.16f),
+                        size = Size(w * 0.76f, h * 0.68f),
+                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+                        style = st
+                    )
+                    if (!isCompactSize) {
+                        // Küçült okları (içe dönük ↘ ↖)
+                        drawLine(ink, Offset(w * 0.24f, h * 0.28f), Offset(w * 0.43f, h * 0.46f), st.width, StrokeCap.Round)
+                        drawLine(ink, Offset(w * 0.30f, h * 0.46f), Offset(w * 0.43f, h * 0.46f), st.width, StrokeCap.Round)
+                        drawLine(ink, Offset(w * 0.43f, h * 0.33f), Offset(w * 0.43f, h * 0.46f), st.width, StrokeCap.Round)
+
+                        drawLine(ink, Offset(w * 0.76f, h * 0.72f), Offset(w * 0.57f, h * 0.54f), st.width, StrokeCap.Round)
+                        drawLine(ink, Offset(w * 0.57f, h * 0.54f), Offset(w * 0.70f, h * 0.54f), st.width, StrokeCap.Round)
+                        drawLine(ink, Offset(w * 0.57f, h * 0.54f), Offset(w * 0.57f, h * 0.67f), st.width, StrokeCap.Round)
+                    } else {
+                        // Büyüt okları (dışa dönük ↖ ↘)
+                        drawLine(ink, Offset(w * 0.42f, h * 0.45f), Offset(w * 0.24f, h * 0.28f), st.width, StrokeCap.Round)
+                        drawLine(ink, Offset(w * 0.24f, h * 0.28f), Offset(w * 0.37f, h * 0.28f), st.width, StrokeCap.Round)
+                        drawLine(ink, Offset(w * 0.24f, h * 0.28f), Offset(w * 0.24f, h * 0.41f), st.width, StrokeCap.Round)
+
+                        drawLine(ink, Offset(w * 0.58f, h * 0.55f), Offset(w * 0.76f, h * 0.72f), st.width, StrokeCap.Round)
+                        drawLine(ink, Offset(w * 0.63f, h * 0.72f), Offset(w * 0.76f, h * 0.72f), st.width, StrokeCap.Round)
+                        drawLine(ink, Offset(w * 0.76f, h * 0.59f), Offset(w * 0.76f, h * 0.72f), st.width, StrokeCap.Round)
+                    }
+                }
+            }
+
+            // 4) Cihaza / galeriye kaydet (dağ + güneş galeri simgesi)
+            DrawingToolbarIconAction(
+                tag = "drawing_action_save",
+                onClick = onSaveToGallery
+            ) {
+                Canvas(modifier = Modifier.size(20.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val st = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    drawRoundRect(
+                        color = ink,
+                        topLeft = Offset(w * 0.12f, h * 0.16f),
+                        size = Size(w * 0.76f, h * 0.68f),
+                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+                        style = st
+                    )
+                    drawCircle(color = ink, radius = 1.6.dp.toPx(), center = Offset(w * 0.64f, h * 0.36f))
+                    val mtn = Path().apply {
+                        moveTo(w * 0.15f, h * 0.78f)
+                        lineTo(w * 0.40f, h * 0.46f)
+                        lineTo(w * 0.60f, h * 0.70f)
+                        lineTo(w * 0.73f, h * 0.56f)
+                        lineTo(w * 0.85f, h * 0.78f)
+                    }
+                    drawPath(path = mtn, color = ink, style = st)
+                }
+            }
+
+            // 5) Kopyala (çift sayfa)
+            DrawingToolbarIconAction(
+                tag = "drawing_action_copy",
+                onClick = onDuplicate
+            ) {
+                Canvas(modifier = Modifier.size(20.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val st = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    drawRoundRect(
+                        color = ink,
+                        topLeft = Offset(w * 0.28f, h * 0.14f),
+                        size = Size(w * 0.52f, h * 0.60f),
+                        cornerRadius = CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx()),
+                        style = st
+                    )
+                    drawPath(
+                        path = Path().apply {
+                            moveTo(w * 0.28f, h * 0.32f)
+                            lineTo(w * 0.18f, h * 0.32f)
+                            lineTo(w * 0.18f, h * 0.86f)
+                            lineTo(w * 0.66f, h * 0.86f)
+                            lineTo(w * 0.66f, h * 0.74f)
+                        },
+                        color = ink,
+                        style = st
+                    )
+                }
+            }
+
+            // 6) Sil (çöp kutusu)
+            DrawingToolbarIconAction(
+                tag = "drawing_action_delete",
+                onClick = onDelete
+            ) {
+                Canvas(modifier = Modifier.size(20.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val st = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    drawLine(ink, Offset(w * 0.18f, h * 0.28f), Offset(w * 0.82f, h * 0.28f), st.width, StrokeCap.Round)
+                    drawLine(ink, Offset(w * 0.38f, h * 0.16f), Offset(w * 0.62f, h * 0.16f), st.width, StrokeCap.Round)
+                    drawPath(
+                        path = Path().apply {
+                            moveTo(w * 0.26f, h * 0.28f)
+                            lineTo(w * 0.30f, h * 0.84f)
+                            lineTo(w * 0.70f, h * 0.84f)
+                            lineTo(w * 0.74f, h * 0.28f)
+                        },
+                        color = ink,
+                        style = st
+                    )
+                    drawLine(ink, Offset(w * 0.43f, h * 0.43f), Offset(w * 0.43f, h * 0.70f), st.width, StrokeCap.Round)
+                    drawLine(ink, Offset(w * 0.57f, h * 0.43f), Offset(w * 0.57f, h * 0.70f), st.width, StrokeCap.Round)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawingToolbarIconAction(
+    tag: String,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .testTag(tag),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
+    }
 }

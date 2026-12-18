@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.SpaceDashboard
 import androidx.compose.material.icons.filled.Translate
@@ -287,6 +288,16 @@ internal fun PageCardAppearanceContent(
                     onToggle = { ElementVisibilityManager.setNotesBottomBarVisible(context, !ElementVisibilityManager.showNotesBottomBar) },
                     primaryColor = primaryColor,
                     modifier = modifier.testTag("notes_bottom_bar_toggle_card")
+                )
+            },
+            { modifier ->
+                VisibilityToggleCard(
+                    title = "Noktalı Zemin",
+                    icon = Icons.Default.GridOn,
+                    isSelected = ElementVisibilityManager.showNotesDotGrid,
+                    onToggle = { ElementVisibilityManager.setNotesDotGridVisible(context, !ElementVisibilityManager.showNotesDotGrid) },
+                    primaryColor = primaryColor,
+                    modifier = modifier.testTag("notes_dot_grid_toggle_card")
                 )
             }
         )
