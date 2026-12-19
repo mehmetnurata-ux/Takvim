@@ -998,7 +998,7 @@ fun MainApp(
         )
     }
 
-    remember(quickAccessPrefs, catalogSideMenuIds, quickActions) {
+    remember(quickAccessPrefs) {
         quickAccessPrefs.load(
             context = context,
             allSideMenuIds = catalogSideMenuIds,
@@ -1009,7 +1009,7 @@ fun MainApp(
         true
     }
 
-    LaunchedEffect(catalogSideMenuIds, quickActions.size) {
+    LaunchedEffect(catalogSideMenuIds, quickActions) {
         quickAccessPrefs.load(
             context = context,
             allSideMenuIds = catalogSideMenuIds,

@@ -607,7 +607,7 @@ fun ZeroPaddingOutlinedTextField(
                                         if (android.os.SystemClock.uptimeMillis() - lastDismissTime < 300L) {
                                             return@detectTapGestures
                                         }
-                                        actualFocusRequester.requestFocus()
+                                        try { actualFocusRequester.requestFocus() } catch (_: Exception) {}
                                         keyboardController?.show()
                                         val text = textFieldValueState.text
 
@@ -717,7 +717,7 @@ fun ZeroPaddingOutlinedTextField(
                                         }
                                     },
                                     onLongPress = { offset ->
-                                        actualFocusRequester.requestFocus()
+                                        try { actualFocusRequester.requestFocus() } catch (_: Exception) {}
                                         keyboardController?.show()
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         val text = textFieldValueState.text

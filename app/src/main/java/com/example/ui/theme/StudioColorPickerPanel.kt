@@ -94,7 +94,12 @@ fun StudioColorPickerPanel(
                     fontFamily = fontFamily,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = labelColor
+                    color = labelColor,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
                 )
             }
             PaletteSelectorCubes(

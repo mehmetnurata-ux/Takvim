@@ -22,14 +22,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.SpaceDashboard
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -236,99 +239,6 @@ internal fun PageCardAppearanceContent(
             .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 8.dp)
     ) {
-        Text(
-            text = "Notlarım",
-            style = TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                color = OnSurfaceLight
-            ),
-            modifier = Modifier
-                .padding(bottom = 12.dp)
-                .testTag("subheading_okuma_sayfasi_ogeleri")
-        )
-
-        val readingItems = listOf<@Composable (Modifier) -> Unit>(
-            { modifier ->
-                VisibilityToggleCard(
-                    title = "Sil",
-                    icon = Icons.Default.Delete,
-                    isSelected = ElementVisibilityManager.showDeleteButton,
-                    onToggle = { ElementVisibilityManager.setDeleteButtonVisible(context, !ElementVisibilityManager.showDeleteButton) },
-                    primaryColor = primaryColor,
-                    modifier = modifier
-                )
-            },
-            { modifier ->
-                VisibilityToggleCard(
-                    title = "Filtre",
-                    icon = Icons.Default.Visibility,
-                    isSelected = ElementVisibilityManager.showFilterButton,
-                    onToggle = { ElementVisibilityManager.setFilterButtonVisible(context, !ElementVisibilityManager.showFilterButton) },
-                    primaryColor = primaryColor,
-                    modifier = modifier
-                )
-            },
-            { modifier ->
-                VisibilityToggleCard(
-                    title = "Kapat",
-                    icon = Icons.Default.Close,
-                    isSelected = ElementVisibilityManager.showCloseButton,
-                    onToggle = { ElementVisibilityManager.setCloseButtonVisible(context, !ElementVisibilityManager.showCloseButton) },
-                    primaryColor = primaryColor,
-                    modifier = modifier
-                )
-            },
-            { modifier ->
-                VisibilityToggleCard(
-                    title = "Alt Bar",
-                    icon = Icons.Default.SpaceDashboard,
-                    isSelected = ElementVisibilityManager.showNotesBottomBar,
-                    onToggle = { ElementVisibilityManager.setNotesBottomBarVisible(context, !ElementVisibilityManager.showNotesBottomBar) },
-                    primaryColor = primaryColor,
-                    modifier = modifier.testTag("notes_bottom_bar_toggle_card")
-                )
-            },
-            { modifier ->
-                VisibilityToggleCard(
-                    title = "Noktalı Zemin",
-                    icon = Icons.Default.GridOn,
-                    isSelected = ElementVisibilityManager.showNotesDotGrid,
-                    onToggle = { ElementVisibilityManager.setNotesDotGridVisible(context, !ElementVisibilityManager.showNotesDotGrid) },
-                    primaryColor = primaryColor,
-                    modifier = modifier.testTag("notes_dot_grid_toggle_card")
-                )
-            }
-        )
-
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-            val spacing = 6.dp
-            val minItemWidth = 65.dp
-            val columns = maxOf(5, ((maxWidth + spacing) / (minItemWidth + spacing)).toInt())
-            val actualItemWidth = (maxWidth - (spacing * (columns - 1))) / columns
-
-            Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
-                val chunkedItems = readingItems.chunked(columns)
-                for (rowItems in chunkedItems) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(spacing)
-                    ) {
-                        for (item in rowItems) {
-                            item(Modifier.width(actualItemWidth).height(actualItemWidth))
-                        }
-                        if (rowItems.size < columns) {
-                            val emptyCount = columns - rowItems.size
-                            for (i in 0 until emptyCount) {
-                                Spacer(modifier = Modifier.width(actualItemWidth))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         Text(
             text = "Full Kart Görünümü",
             style = TextStyle(
@@ -631,6 +541,214 @@ internal fun PageCardAppearanceContent(
                     primaryColor = primaryColor,
                     tagPrefix = "custom_card"
                 )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun NotesSettingsContent(
+    primaryColor: Color
+) {
+    val context = LocalContext.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
+    ) {
+        Column {
+            Text(
+                text = "Üst Bar ve Yüzen Öğeler",
+                style = TextStyle(
+                    fontFamily = FontFamily.Default,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = OnSurfaceLight
+                ),
+                modifier = Modifier
+                    .padding(bottom = 12.dp)
+                    .testTag("subheading_okuma_sayfasi_ogeleri")
+            )
+
+            val notesVisibilityItems = listOf<@Composable (Modifier) -> Unit>(
+                { modifier ->
+                    VisibilityToggleCard(
+                        title = "Sil",
+                        icon = Icons.Default.Delete,
+                        isSelected = ElementVisibilityManager.showDeleteButton,
+                        onToggle = { ElementVisibilityManager.setDeleteButtonVisible(context, !ElementVisibilityManager.showDeleteButton) },
+                        primaryColor = primaryColor,
+                        modifier = modifier.testTag("notes_toggle_delete")
+                    )
+                },
+                { modifier ->
+                    VisibilityToggleCard(
+                        title = "Bildirim",
+                        icon = Icons.Default.Notifications,
+                        isSelected = ElementVisibilityManager.showNotificationButton,
+                        onToggle = { ElementVisibilityManager.setNotificationButtonVisible(context, !ElementVisibilityManager.showNotificationButton) },
+                        primaryColor = primaryColor,
+                        modifier = modifier.testTag("notes_toggle_notification")
+                    )
+                },
+                { modifier ->
+                    VisibilityToggleCard(
+                        title = "Filtre",
+                        icon = Icons.Default.Visibility,
+                        isSelected = ElementVisibilityManager.showFilterButton,
+                        onToggle = { ElementVisibilityManager.setFilterButtonVisible(context, !ElementVisibilityManager.showFilterButton) },
+                        primaryColor = primaryColor,
+                        modifier = modifier.testTag("notes_toggle_filter")
+                    )
+                },
+                { modifier ->
+                    VisibilityToggleCard(
+                        title = "Kapat",
+                        icon = Icons.Default.Close,
+                        isSelected = ElementVisibilityManager.showCloseButton,
+                        onToggle = { ElementVisibilityManager.setCloseButtonVisible(context, !ElementVisibilityManager.showCloseButton) },
+                        primaryColor = primaryColor,
+                        modifier = modifier.testTag("notes_toggle_close")
+                    )
+                },
+                { modifier ->
+                    VisibilityToggleCard(
+                        title = "Alt 5'li Bar",
+                        icon = Icons.Default.SpaceDashboard,
+                        isSelected = ElementVisibilityManager.showNotesBottomBar,
+                        onToggle = { ElementVisibilityManager.setNotesBottomBarVisible(context, !ElementVisibilityManager.showNotesBottomBar) },
+                        primaryColor = primaryColor,
+                        modifier = modifier.testTag("notes_bottom_bar_toggle_card")
+                    )
+                },
+                { modifier ->
+                    VisibilityToggleCard(
+                        title = "+ Başlık/Not",
+                        icon = Icons.Default.AddCircleOutline,
+                        isSelected = ElementVisibilityManager.showNotesAddPills,
+                        onToggle = { ElementVisibilityManager.setNotesAddPillsVisible(context, !ElementVisibilityManager.showNotesAddPills) },
+                        primaryColor = primaryColor,
+                        modifier = modifier.testTag("notes_add_pills_toggle_card")
+                    )
+                },
+                { modifier ->
+                    VisibilityToggleCard(
+                        title = "Blok Menüsü",
+                        icon = Icons.Default.Tune,
+                        isSelected = ElementVisibilityManager.showNotesBlockControls,
+                        onToggle = { ElementVisibilityManager.setNotesBlockControlsVisible(context, !ElementVisibilityManager.showNotesBlockControls) },
+                        primaryColor = primaryColor,
+                        modifier = modifier.testTag("notes_block_controls_toggle_card")
+                    )
+                },
+                { modifier ->
+                    VisibilityToggleCard(
+                        title = "Noktalı Zemin",
+                        icon = Icons.Default.GridOn,
+                        isSelected = ElementVisibilityManager.showNotesDotGrid,
+                        onToggle = { ElementVisibilityManager.setNotesDotGridVisible(context, !ElementVisibilityManager.showNotesDotGrid) },
+                        primaryColor = primaryColor,
+                        modifier = modifier.testTag("notes_dot_grid_toggle_card")
+                    )
+                }
+            )
+
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val spacing = 8.dp
+                val columns = 4
+                val actualItemWidth = (maxWidth - (spacing * (columns - 1))) / columns
+                val itemHeight = actualItemWidth.coerceAtLeast(64.dp)
+
+                Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+                    val chunkedItems = notesVisibilityItems.chunked(columns)
+                    for (rowItems in chunkedItems) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(spacing)
+                        ) {
+                            for (item in rowItems) {
+                                item(Modifier.width(actualItemWidth).height(itemHeight))
+                            }
+                            if (rowItems.size < columns) {
+                                val emptyCount = columns - rowItems.size
+                                for (i in 0 until emptyCount) {
+                                    Spacer(modifier = Modifier.width(actualItemWidth))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "Yüzen Menü ve Alt Bar Görünümü",
+                style = TextStyle(
+                    fontFamily = FontFamily.Default,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = OnSurfaceLight
+                ),
+                modifier = Modifier.testTag("subheading_notes_surface_style")
+            )
+            com.example.ui.quickaccess.FiveOptionStyleSelectorRow(
+                selectedStyle = ElementVisibilityManager.notesSurfaceStyle,
+                onStyleChange = { ElementVisibilityManager.setNotesSurfaceStyle(context, it) },
+                primaryColor = primaryColor,
+                tagPrefix = "notes_surface_style"
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "Köşe Kavisi",
+                style = TextStyle(
+                    fontFamily = FontFamily.Default,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = OnSurfaceLight
+                ),
+                modifier = Modifier.testTag("subheading_notes_corner_radius")
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                com.example.ui.quickaccess.ReaderEnlargedCornerStyle.entries.forEach { corner ->
+                    val isSelected = ElementVisibilityManager.notesFloatingCornerStyle == corner
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (isSelected) primaryColor else PureWhite)
+                            .border(
+                                border = BorderStroke(1.dp, if (isSelected) primaryColor else Color(0xFFE2E8F0)),
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(color = primaryColor),
+                                onClick = { ElementVisibilityManager.setNotesFloatingCornerStyle(context, corner) }
+                            )
+                            .testTag("notes_corner_${corner.key}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = corner.label,
+                            style = TextStyle(
+                                fontFamily = FontFamily.Default,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) PureWhite else OnSurfaceLight
+                            ),
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
     }

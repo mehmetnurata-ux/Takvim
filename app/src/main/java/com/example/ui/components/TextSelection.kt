@@ -1113,7 +1113,9 @@ fun SelectableTextReader(
                         startDragAccumulator = null
                         onSelectionChange(selectionState.copy(isDraggingHandle = false, requestSelectAll = { doSelectAll() }))
                         if (selectionState.editingAnnotationId != null) {
-                            updateAnnotation { it.copy(start = selectionState.selectionRange!!.start, end = selectionState.selectionRange!!.end) }
+                            selectionState.selectionRange?.let { range ->
+                                updateAnnotation { it.copy(start = range.start, end = range.end) }
+                            }
                         }
                     },
                     onDrag = { dragAmount ->
@@ -1156,7 +1158,9 @@ fun SelectableTextReader(
                         endDragAccumulator = null
                         onSelectionChange(selectionState.copy(isDraggingHandle = false, requestSelectAll = { doSelectAll() })) 
                         if (selectionState.editingAnnotationId != null) {
-                            updateAnnotation { it.copy(start = selectionState.selectionRange!!.start, end = selectionState.selectionRange!!.end) }
+                            selectionState.selectionRange?.let { range ->
+                                updateAnnotation { it.copy(start = range.start, end = range.end) }
+                            }
                         }
                     },
                     onDrag = { dragAmount ->
@@ -2563,25 +2567,28 @@ fun GlobalAdvancedSelectionToolbar(
             activeHighlightColor = currentEditingAnn?.highlightColor,
             onBookmarkHere = if (!resolvedZikirKey.isNullOrBlank() && !selectionState.verseId.isNullOrBlank()) {
                 {
-                    val activeMode = contentMode ?: ReaderContentMode.ARAPCA
-                    val saved = toggleReadingBookmarkForSelection(
-                        context = context,
-                        zikirKey = resolvedZikirKey,
-                        mode = activeMode,
-                        verseId = selectionState.verseId!!,
-                        start = selectionState.selectionRange?.start ?: 0,
-                        end = selectionState.selectionRange?.end ?: 0,
+                    val activeVerseId = selectionState.verseId
+                    if (!activeVerseId.isNullOrBlank()) {
+                        val activeMode = contentMode ?: ReaderContentMode.ARAPCA
+                        val saved = toggleReadingBookmarkForSelection(
+                            context = context,
+                            zikirKey = resolvedZikirKey,
+                            mode = activeMode,
+                            verseId = activeVerseId,
+                            start = selectionState.selectionRange?.start ?: 0,
+                            end = selectionState.selectionRange?.end ?: 0,
                         editingAnnotationId = selectionState.editingAnnotationId,
-                        currentPages = currentPages,
-                        currentPageIndex = currentPageIndex
-                    )
-                    val msg = if (saved) {
-                        val snapshot = loadReaderProgressSnapshot(context, resolvedZikirKey)
-                        "Kaldığım yer işaretlendi (s. ${snapshot.currentPage + 1})"
-                    } else {
-                        "Kaldığım yer işareti kaldırıldı"
+                            currentPages = currentPages,
+                            currentPageIndex = currentPageIndex
+                        )
+                        val msg = if (saved) {
+                            val snapshot = loadReaderProgressSnapshot(context, resolvedZikirKey)
+                            "Kaldığım yer işaretlendi (s. ${snapshot.currentPage + 1})"
+                        } else {
+                            "Kaldığım yer işareti kaldırıldı"
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     }
-                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     onClearSelection()
                 }
             } else null,

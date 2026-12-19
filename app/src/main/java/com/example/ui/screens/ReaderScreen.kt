@@ -1070,11 +1070,19 @@ fun ReaderScreenCore(
                     isRecordingAudio = com.example.ui.notes.ActiveNotesToolsController.isRecordingAudio,
                     isFormatBarOpen = com.example.ui.notes.ActiveNotesToolsController.isFormatBarOpen,
                     themeColor = themeColor,
+                    surfaceStyle = ElementVisibilityManager.notesSurfaceStyle,
+                    cornerRadius = ElementVisibilityManager.notesFloatingCornerStyle.radiusDp.dp,
                     onToolClick = { com.example.ui.notes.ActiveNotesToolsController.triggerTool(it) },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .zIndex(40f)
                 )
+            }
+            if (isOnNotesPage) {
+                val formatPanel = com.example.ui.notes.ActiveNotesToolsController.formatPanelContent
+                if (formatPanel != null) {
+                    formatPanel()
+                }
             }
         }
 

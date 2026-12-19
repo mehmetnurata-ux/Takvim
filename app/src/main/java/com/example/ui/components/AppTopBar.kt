@@ -208,7 +208,7 @@ fun AppTopBar(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
                                     onClick = {
-                                        focusRequester.requestFocus()
+                                        try { focusRequester.requestFocus() } catch (_: Exception) {}
                                         keyboardController?.show()
                                     }
                                 )
@@ -270,7 +270,7 @@ fun AppTopBar(
                                         indication = null,
                                         onClick = { 
                                             onSearchQueryChange("")
-                                            focusRequester.requestFocus()
+                                            try { focusRequester.requestFocus() } catch (_: Exception) {}
                                             keyboardController?.show()
                                         }
                                     )

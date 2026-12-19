@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -232,6 +233,20 @@ private fun TrackerSectionHeader(
     themeColor: Color
 ) {
     Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        themeColor.copy(alpha = 0.14f),
+                        themeColor.copy(alpha = 0.06f),
+                        themeColor.copy(alpha = 0.015f),
+                        Color.Transparent
+                    )
+                )
+            )
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -239,7 +254,15 @@ private fun TrackerSectionHeader(
             modifier = Modifier
                 .width(3.dp)
                 .height(14.dp)
-                .background(themeColor.copy(alpha = 0.78f), RoundedCornerShape(2.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            themeColor,
+                            themeColor.copy(alpha = 0.70f)
+                        )
+                    ),
+                    RoundedCornerShape(2.dp)
+                )
         )
         Text(
             text = title,

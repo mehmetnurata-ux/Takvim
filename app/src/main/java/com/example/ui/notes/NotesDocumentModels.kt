@@ -35,6 +35,68 @@ enum class NoteListStyle(val key: String, val label: String) {
     }
 }
 
+enum class NoteHeadingBgShape(val key: String, val label: String) {
+    GRADIENT("gradient", "Gradyan"),
+    SOLID("solid", "Düz"),
+    CAPSULE("capsule", "Kapsül"),
+    UNDERLINE("underline", "Çizgi"),
+    NONE("none", "Yok");
+
+    companion object {
+        fun fromKey(key: String?): NoteHeadingBgShape = entries.firstOrNull { it.key == key } ?: GRADIENT
+    }
+}
+
+enum class NoteHeadingBgCorner(val key: String, val label: String, val radiusDp: Int) {
+    SHARP("sharp", "Keskin", 0),
+    SOFT("soft", "Yumuşak", 8),
+    ROUND("round", "Oval", 20);
+
+    companion object {
+        fun fromKey(key: String?): NoteHeadingBgCorner = entries.firstOrNull { it.key == key } ?: SOFT
+    }
+}
+
+enum class NoteHeadingBgStrength(val key: String, val label: String, val alpha: Float) {
+    LIGHT("light", "Hafif", 0.10f),
+    MEDIUM("medium", "Orta", 0.18f),
+    STRONG("strong", "Belirgin", 0.28f);
+
+    companion object {
+        fun fromKey(key: String?): NoteHeadingBgStrength = entries.firstOrNull { it.key == key } ?: MEDIUM
+    }
+}
+
+enum class NoteHeadingLineStyle(val key: String, val label: String) {
+    SOLID("solid", "Düz"),
+    TAPERED("tapered", "Sivrilen"),
+    WAVE("wave", "Dalgalı"),
+    DOUBLE("double", "Çift");
+
+    companion object {
+        fun fromKey(key: String?): NoteHeadingLineStyle = entries.firstOrNull { it.key == key } ?: SOLID
+    }
+}
+
+enum class NoteHeadingWaveSide(val key: String, val label: String) {
+    LEFT("left", "Sol"),
+    RIGHT("right", "Sağ");
+
+    companion object {
+        fun fromKey(key: String?): NoteHeadingWaveSide = entries.firstOrNull { it.key == key } ?: RIGHT
+    }
+}
+
+enum class NoteHeadingLineThickness(val key: String, val label: String, val strokeDp: Float) {
+    THIN("thin", "İnce", 1.5f),
+    MEDIUM("medium", "Orta", 2.5f),
+    THICK("thick", "Kalın", 3.8f);
+
+    companion object {
+        fun fromKey(key: String?): NoteHeadingLineThickness = entries.firstOrNull { it.key == key } ?: MEDIUM
+    }
+}
+
 enum class NoteSpanType(val key: String) {
     BOLD("b"),
     ITALIC("i"),
@@ -283,7 +345,20 @@ sealed interface NoteBlock {
         override val id: String = UUID.randomUUID().toString(),
         val text: String = "",
         val align: NoteTextAlign = NoteTextAlign.LEFT,
-        val level: Int = 1
+        val level: Int = 1,
+        val accentColorHex: String? = null,
+        val textColorHex: String? = null,
+        val showBg: Boolean = true,
+        val bgShape: NoteHeadingBgShape = NoteHeadingBgShape.GRADIENT,
+        val showLeftBar: Boolean = true,
+        val bgCorner: NoteHeadingBgCorner = NoteHeadingBgCorner.SOFT,
+        val bgStrength: NoteHeadingBgStrength = NoteHeadingBgStrength.MEDIUM,
+        val showLine: Boolean = false,
+        val lineStyle: NoteHeadingLineStyle = NoteHeadingLineStyle.SOLID,
+        val waveSide: NoteHeadingWaveSide = NoteHeadingWaveSide.RIGHT,
+        val lineThickness: NoteHeadingLineThickness = NoteHeadingLineThickness.MEDIUM,
+        val fontId: String? = null,
+        val lineColorHex: String? = null
     ) : NoteBlock
 
     data class TextBlock(
@@ -299,7 +374,8 @@ sealed interface NoteBlock {
         val blockTextColorHex: String? = null,
         val blockHighlightHex: String? = null,
         val indentLevel: Int = 0,
-        val isQuote: Boolean = false
+        val isQuote: Boolean = false,
+        val fontId: String? = null
     ) : NoteBlock
 
     data class DividerBlock(
@@ -495,6 +571,19 @@ object NotesDocumentStore {
                     obj.put("text", block.text)
                     obj.put("align", block.align.key)
                     if (block.level != 1) obj.put("lvl", block.level.coerceIn(1, 3))
+                    if (!block.accentColorHex.isNullOrBlank()) obj.put("ac", block.accentColorHex)
+                    if (!block.textColorHex.isNullOrBlank()) obj.put("tc", block.textColorHex)
+                    if (!block.showBg) obj.put("sbg", false)
+                    if (block.bgShape != NoteHeadingBgShape.GRADIENT) obj.put("bgs", block.bgShape.key)
+                    if (!block.showLeftBar) obj.put("lb", false)
+                    if (block.bgCorner != NoteHeadingBgCorner.SOFT) obj.put("bgc", block.bgCorner.key)
+                    if (block.bgStrength != NoteHeadingBgStrength.MEDIUM) obj.put("bgt", block.bgStrength.key)
+                    if (block.showLine) obj.put("sln", true)
+                    if (block.lineStyle != NoteHeadingLineStyle.SOLID) obj.put("lns", block.lineStyle.key)
+                    if (block.waveSide != NoteHeadingWaveSide.RIGHT) obj.put("lws", block.waveSide.key)
+                    if (block.lineThickness != NoteHeadingLineThickness.MEDIUM) obj.put("lnt", block.lineThickness.key)
+                    if (!block.fontId.isNullOrBlank()) obj.put("fid", block.fontId)
+                    if (!block.lineColorHex.isNullOrBlank()) obj.put("lc", block.lineColorHex)
                 }
                 is NoteBlock.TextBlock -> {
                     obj.put("kind", "text")
@@ -509,6 +598,7 @@ object NotesDocumentStore {
                     if (!block.blockHighlightHex.isNullOrBlank()) obj.put("bh", block.blockHighlightHex)
                     if (block.indentLevel > 0) obj.put("ind", block.indentLevel.coerceIn(0, 4))
                     if (block.isQuote) obj.put("qt", true)
+                    if (!block.fontId.isNullOrBlank()) obj.put("fid", block.fontId)
                     val spansArr = JSONArray()
                     block.spans.forEach { spansArr.put(it.toJson()) }
                     obj.put("spans", spansArr)
@@ -561,14 +651,35 @@ object NotesDocumentStore {
                     val obj = arr.optJSONObject(i) ?: continue
                     val id = obj.optString("id", UUID.randomUUID().toString())
                     when (obj.optString("kind")) {
-                        "heading" -> add(
-                            NoteBlock.HeadingBlock(
-                                id = id,
-                                text = obj.optString("text", ""),
-                                align = NoteTextAlign.fromKey(obj.optString("align")),
-                                level = obj.optInt("lvl", 1).coerceIn(1, 3)
+                        "heading" -> {
+                            val rawBgShape = NoteHeadingBgShape.fromKey(obj.optString("bgs"))
+                            val legacyUnderline = rawBgShape == NoteHeadingBgShape.UNDERLINE && !obj.has("sln")
+                            val legacyNone = rawBgShape == NoteHeadingBgShape.NONE && !obj.has("sbg")
+                            val normalizedShape = if (rawBgShape == NoteHeadingBgShape.UNDERLINE || rawBgShape == NoteHeadingBgShape.NONE) {
+                                NoteHeadingBgShape.GRADIENT
+                            } else rawBgShape
+                            add(
+                                NoteBlock.HeadingBlock(
+                                    id = id,
+                                    text = obj.optString("text", ""),
+                                    align = NoteTextAlign.fromKey(obj.optString("align")),
+                                    level = obj.optInt("lvl", 1).coerceIn(1, 3),
+                                    accentColorHex = obj.optString("ac", "").takeIf { it.isNotBlank() },
+                                    textColorHex = obj.optString("tc", "").takeIf { it.isNotBlank() },
+                                    showBg = if (legacyUnderline || legacyNone) false else obj.optBoolean("sbg", true),
+                                    bgShape = normalizedShape,
+                                    showLeftBar = obj.optBoolean("lb", true),
+                                    bgCorner = NoteHeadingBgCorner.fromKey(obj.optString("bgc")),
+                                    bgStrength = NoteHeadingBgStrength.fromKey(obj.optString("bgt")),
+                                    showLine = if (legacyUnderline) true else obj.optBoolean("sln", false),
+                                    lineStyle = NoteHeadingLineStyle.fromKey(obj.optString("lns")),
+                                    waveSide = NoteHeadingWaveSide.fromKey(obj.optString("lws")),
+                                    lineThickness = NoteHeadingLineThickness.fromKey(obj.optString("lnt")),
+                                    fontId = obj.optString("fid", "").takeIf { it.isNotBlank() },
+                                    lineColorHex = obj.optString("lc", "").takeIf { it.isNotBlank() }
+                                )
                             )
-                        )
+                        }
                         "text" -> {
                             val spansArr = obj.optJSONArray("spans")
                             val spans = buildList {
@@ -592,7 +703,8 @@ object NotesDocumentStore {
                                     blockTextColorHex = obj.optString("bc", "").takeIf { it.isNotBlank() },
                                     blockHighlightHex = obj.optString("bh", "").takeIf { it.isNotBlank() },
                                     indentLevel = obj.optInt("ind", 0).coerceIn(0, 4),
-                                    isQuote = obj.optBoolean("qt", false)
+                                    isQuote = obj.optBoolean("qt", false),
+                                    fontId = obj.optString("fid", "").takeIf { it.isNotBlank() }
                                 )
                             )
                         }
@@ -699,6 +811,8 @@ object ActiveNotesToolsController {
     var pendingRequestNonce by mutableIntStateOf(0)
 
     private var onTriggerToolCallback: ((NotesToolKind) -> Unit)? = null
+    var formatPanelContent by mutableStateOf<(@androidx.compose.runtime.Composable androidx.compose.foundation.layout.BoxScope.() -> Unit)?>(null)
+        private set
 
     fun attach(
         zikirKey: String,
@@ -714,6 +828,10 @@ object ActiveNotesToolsController {
         isFormatBarOpen = isFormatting
     }
 
+    fun updateFormatPanelContent(content: (@androidx.compose.runtime.Composable androidx.compose.foundation.layout.BoxScope.() -> Unit)?) {
+        formatPanelContent = content
+    }
+
     fun detach(zikirKey: String) {
         if (activeZikirKey == zikirKey) {
             activeZikirKey = null
@@ -721,6 +839,7 @@ object ActiveNotesToolsController {
             isToolsFlyoutOpen = false
             isRecordingAudio = false
             isFormatBarOpen = false
+            formatPanelContent = null
             onTriggerToolCallback = null
         }
     }

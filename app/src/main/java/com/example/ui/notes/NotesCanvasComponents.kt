@@ -167,6 +167,8 @@ fun NotesTitleAndMetaHeader(
     metaLine: String,
     themeColor: Color,
     sideMenuStyle: OverlaySurfaceStyle = OverlaySurfaceStyle.FROSTED_DARK,
+    showAddPills: Boolean = true,
+    cornerRadius: Dp = 5.dp,
     onTitleChange: (String) -> Unit,
     onAddHeadingBlock: () -> Unit,
     onAddTextBlock: () -> Unit,
@@ -224,16 +226,17 @@ fun NotesTitleAndMetaHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(end = 8.dp)
+                    .padding(end = if (showAddPills) 8.dp else 0.dp)
                     .testTag("notes_header_meta_line")
             )
-            val palette = resolveSideMenuNotesPalette(sideMenuStyle)
-            Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = palette.surfaceBg,
-                border = palette.surfaceBorder,
-                shadowElevation = 0.dp
-            ) {
+            if (showAddPills) {
+                val palette = resolveSideMenuNotesPalette(sideMenuStyle)
+                Surface(
+                    shape = RoundedCornerShape(cornerRadius),
+                    color = palette.surfaceBg,
+                    border = palette.surfaceBorder,
+                    shadowElevation = 0.dp
+                ) {
                 Row(
                     modifier = Modifier.then(
                         if (palette.useGlassSheen) {
@@ -274,6 +277,7 @@ fun NotesTitleAndMetaHeader(
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                             .testTag("notes_add_text_pill")
                     )
+                    }
                 }
             }
         }
@@ -375,6 +379,7 @@ internal fun buildRichAnnotatedString(rawText: String, block: NoteBlock.TextBloc
 fun NotesInsertBetweenBar(
     themeColor: Color,
     sideMenuStyle: OverlaySurfaceStyle = OverlaySurfaceStyle.FROSTED_DARK,
+    cornerRadius: Dp = 5.dp,
     onInsertHeading: () -> Unit,
     onInsertText: () -> Unit,
     onInsertChecklist: () -> Unit,
@@ -386,7 +391,7 @@ fun NotesInsertBetweenBar(
     val palette = resolveSideMenuNotesPalette(sideMenuStyle)
 
     Surface(
-        shape = RoundedCornerShape(4.dp),
+        shape = RoundedCornerShape(cornerRadius),
         color = palette.surfaceBg,
         border = palette.surfaceBorder,
         shadowElevation = 0.dp,
@@ -461,6 +466,7 @@ fun NotesBlockControlsRow(
     isInsertMenuOpen: Boolean,
     themeColor: Color,
     sideMenuStyle: OverlaySurfaceStyle = OverlaySurfaceStyle.FROSTED_DARK,
+    cornerRadius: Dp = 5.dp,
     onToggleInsertMenu: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
@@ -485,7 +491,7 @@ fun NotesBlockControlsRow(
     val deleteColor = if (isDarkSurface) Color(0xFFF87171) else Color(0xFFEF4444)
 
     Surface(
-        shape = RoundedCornerShape(4.dp),
+        shape = RoundedCornerShape(cornerRadius),
         color = palette.surfaceBg,
         border = palette.surfaceBorder,
         shadowElevation = 0.dp,
@@ -587,19 +593,60 @@ fun XiaomiNotesBottomToolbar(
     isRecordingAudio: Boolean,
     isFormatBarOpen: Boolean,
     themeColor: Color,
+    surfaceStyle: OverlaySurfaceStyle = OverlaySurfaceStyle.FROSTED_DARK,
+    cornerRadius: Dp = 5.dp,
     onToolClick: (NotesToolKind) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = resolveSideMenuNotesPalette(surfaceStyle)
+    val isDarkSurface = surfaceStyle == OverlaySurfaceStyle.MATTE_DARK ||
+        surfaceStyle == OverlaySurfaceStyle.FROSTED_DARK ||
+        surfaceStyle == OverlaySurfaceStyle.FULL_GLASS
+    val activeTint = if (isDarkSurface) {
+        if (themeColor.luminance() < 0.35f) Color.White else themeColor
+    } else {
+        themeColor
+    }
+    val activeBg = if (isDarkSurface) {
+        if (themeColor.luminance() < 0.35f) Color.White.copy(alpha = 0.18f) else themeColor.copy(alpha = 0.22f)
+    } else {
+        themeColor.copy(alpha = 0.12f)
+    }
+    val idleTint = if (isDarkSurface) palette.contentColor.copy(alpha = 0.92f) else Color(0xFF333333)
+    val barShape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius)
+
     Surface(
-        color = Color.White,
+        shape = barShape,
+        color = palette.surfaceBg,
+        border = palette.surfaceBorder,
+        shadowElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .imePadding()
             .testTag("xiaomi_notes_bottom_toolbar")
     ) {
-        Column {
-            HorizontalDivider(thickness = 0.5.dp, color = Color(0xFFF2F2F2))
+        Column(
+            modifier = Modifier.then(
+                if (palette.useGlassSheen) {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.22f),
+                                Color.White.copy(alpha = 0.06f),
+                                Color.White.copy(alpha = 0.12f)
+                            )
+                        )
+                    )
+                } else Modifier
+            )
+        ) {
+            if (palette.surfaceBorder == null) {
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = if (isDarkSurface) palette.dividerColor else Color(0xFFF2F2F2)
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -617,14 +664,15 @@ fun XiaomiNotesBottomToolbar(
                             .clip(RoundedCornerShape(10.dp))
                             .background(
                                 when {
-                                    tool == NotesToolKind.VOICE && isRecordingAudio -> Color(0xFFFEF3C7)
-                                    isSelected -> themeColor.copy(alpha = 0.12f)
+                                    tool == NotesToolKind.VOICE && isRecordingAudio ->
+                                        if (isDarkSurface) XiaomiVoiceAmber.copy(alpha = 0.24f) else Color(0xFFFEF3C7)
+                                    isSelected -> activeBg
                                     else -> Color.Transparent
                                 }
                             )
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(color = themeColor),
+                                indication = ripple(color = activeTint),
                                 onClick = { onToolClick(tool) }
                             )
                             .padding(horizontal = 10.dp, vertical = 6.dp)
@@ -636,8 +684,8 @@ fun XiaomiNotesBottomToolbar(
                             isRecording = isRecordingAudio,
                             tint = when {
                                 tool == NotesToolKind.VOICE && isRecordingAudio -> XiaomiVoiceAmber
-                                isSelected -> themeColor
-                                else -> Color(0xFF333333)
+                                isSelected -> activeTint
+                                else -> idleTint
                             }
                         )
                     }

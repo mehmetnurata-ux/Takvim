@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DashboardCustomize
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
@@ -92,6 +93,11 @@ val defaultSettingCategories = listOf(
         id = "page_card_appearance",
         title = "Sayfa ve Kart Görünümü",
         icon = Icons.Filled.Visibility
+    ),
+    SettingCategory(
+        id = "notes",
+        title = "Notlarım",
+        icon = Icons.Filled.EditNote
     ),
     SettingCategory(
         id = "desk_clock",

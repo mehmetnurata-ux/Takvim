@@ -737,9 +737,15 @@ object CategoryDataStore {
 
                 val restoredFromBackup = (dbCategories.isEmpty() && (recordList.isNotEmpty() || memorizationList.isNotEmpty()))
                 val seededExtraVirds = seedExtraVirdsIfNeeded(context, recordList)
+                val zikirSnapshots = withContext(Dispatchers.Main) {
+                    ZikirDataStore.getAllCardNumbers().map { cardNum ->
+                        cardNum to ZikirDataStore.getData(cardNum)
+                    }
+                }
                 val masterSynced = syncMasterZikirsAcrossAllLists(
                     masterCategories = recordList,
-                    targetLists = listOf(recordList, memorizationList)
+                    targetLists = listOf(recordList, memorizationList),
+                    masterCardSnapshots = zikirSnapshots
                 )
 
                 withContext(Dispatchers.Main) {
@@ -751,10 +757,9 @@ object CategoryDataStore {
                         memorizationCategories.clear()
                         memorizationCategories.addAll(memorizationList)
                     }
-                }
-
-                if (restoredFromBackup || masterSynced || seededExtraVirds || seededDefaults) {
-                    saveToDb(context)
+                    if (restoredFromBackup || masterSynced || seededExtraVirds || seededDefaults) {
+                        saveToDb(context)
+                    }
                 }
                 } catch (e: Exception) {
                     e.printStackTrace()
@@ -763,13 +768,17 @@ object CategoryDataStore {
         }
     }
 
-    fun syncMasterZikirsAcrossAllLists(masterCategories: List<CategoryItem>, targetLists: List<MutableList<CategoryItem>>): Boolean {
+    fun syncMasterZikirsAcrossAllLists(
+        masterCategories: List<CategoryItem>,
+        targetLists: List<MutableList<CategoryItem>>,
+        masterCardSnapshots: List<Pair<Int, ZikirData>>? = null
+    ): Boolean {
         if (targetLists.all { it.isEmpty() }) return false
         val masterZikirs = mutableListOf<CustomZikir>()
 
         // Include active home/calendar cards if present
-        for (cardNum in ZikirDataStore.getAllCardNumbers()) {
-            val zData = ZikirDataStore.getData(cardNum)
+        val snapshots = masterCardSnapshots ?: ZikirDataStore.getAllCardNumbers().map { it to ZikirDataStore.getData(it) }
+        for ((cardNum, zData) in snapshots) {
             val dayNumText = com.example.dream.DreamCalendarManager.getCardMeta(cardNum)?.dayOfMonth?.let {
                 String.format("%02d", it)
             } ?: String.format("%02d", cardNum)

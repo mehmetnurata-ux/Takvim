@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -127,29 +128,10 @@ fun NotesEditorWorkspace(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val quickAccessPrefs = remember(context) {
-        AppPreferencesManager.prefsByName(context, AppPrefStore.QUICK_ACCESS.fileName)
-    }
-    var sideMenuStyle by remember(quickAccessPrefs) {
-        mutableStateOf(
-            OverlaySurfaceStyle.fromKey(
-                quickAccessPrefs.getString("side_menu_style", OverlaySurfaceStyle.FROSTED_DARK.key)
-            )
-        )
-    }
-    DisposableEffect(quickAccessPrefs) {
-        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
-            if (key == null || key == "side_menu_style") {
-                sideMenuStyle = OverlaySurfaceStyle.fromKey(
-                    sp.getString("side_menu_style", OverlaySurfaceStyle.FROSTED_DARK.key)
-                )
-            }
-        }
-        quickAccessPrefs.registerOnSharedPreferenceChangeListener(listener)
-        onDispose {
-            quickAccessPrefs.unregisterOnSharedPreferenceChangeListener(listener)
-        }
-    }
+    val notesSurfaceStyle = ElementVisibilityManager.notesSurfaceStyle
+    val notesCornerRadiusDp = ElementVisibilityManager.notesFloatingCornerStyle.radiusDp.dp
+    val showNotesAddPills = ElementVisibilityManager.showNotesAddPills
+    val showNotesBlockControls = ElementVisibilityManager.showNotesBlockControls
     val resolvedCardNum = cardNumber ?: Regex("""(\d+)$""").find(zikirKey)?.groupValues?.getOrNull(1)?.toIntOrNull()
         ?: DreamCalendarManager.todayCardNumber()
 
@@ -459,6 +441,218 @@ fun NotesEditorWorkspace(
         }
     }
 
+    val activeBlockAlign = when (focusedBlock) {
+        is NoteBlock.HeadingBlock -> focusedBlock.align
+        is NoteBlock.TextBlock -> focusedBlock.align
+        else -> NoteTextAlign.LEFT
+    }
+    val activeHeadingLevel = (focusedBlock as? NoteBlock.HeadingBlock)?.level ?: 0
+    val targetHeading = (focusedBlock as? NoteBlock.HeadingBlock)
+        ?: document.blocks.filterIsInstance<NoteBlock.HeadingBlock>().lastOrNull()
+
+    val formatPanelState = NotesFormatPanelState(
+        focusedTextBlock = focusedTextBlock,
+        targetHeadingBlock = targetHeading,
+        isHeadingFocused = focusedBlock is NoteBlock.HeadingBlock,
+        activeHeadingLevel = activeHeadingLevel,
+        activeAlign = activeBlockAlign,
+        activeIndentLevel = focusedTextBlock?.indentLevel ?: 0,
+        isQuoteActive = focusedTextBlock?.isQuote == true
+    )
+
+    val formatPanelCallbacks = NotesFormatPanelCallbacks(
+        onToggleBold = { applySpanOrToggleBlock(NoteSpanType.BOLD) },
+        onToggleItalic = { applySpanOrToggleBlock(NoteSpanType.ITALIC) },
+        onToggleUnderline = { applySpanOrToggleBlock(NoteSpanType.UNDERLINE) },
+        onToggleStrike = { applySpanOrToggleBlock(NoteSpanType.STRIKE) },
+        onApplyTextColor = { hex ->
+            val current = focusedBlock
+            if (current is NoteBlock.HeadingBlock) {
+                replaceBlock(current.id) { (it as NoteBlock.HeadingBlock).copy(textColorHex = hex) }
+            } else {
+                applySpanOrToggleBlock(NoteSpanType.COLOR, hex)
+            }
+        },
+        onApplyHighlight = { hex ->
+            val current = focusedBlock
+            if (current is NoteBlock.HeadingBlock) {
+                replaceBlock(current.id) { (it as NoteBlock.HeadingBlock).copy(accentColorHex = hex) }
+            } else {
+                applySpanOrToggleBlock(NoteSpanType.HIGHLIGHT, hex)
+            }
+        },
+        onApplyHeadingAccent = { hex ->
+            val heading = targetHeading
+            if (heading != null) {
+                replaceBlock(heading.id) { (it as NoteBlock.HeadingBlock).copy(accentColorHex = hex) }
+            } else if (!hex.isNullOrBlank()) {
+                insertBlockAfter(focusedBlockId, NoteBlock.HeadingBlock(level = 1, accentColorHex = hex))
+            }
+        },
+        onApplyHeadingLineColor = { hex ->
+            val heading = targetHeading
+            if (heading != null) {
+                replaceBlock(heading.id) {
+                    (it as NoteBlock.HeadingBlock).copy(lineColorHex = hex)
+                }
+            } else if (!hex.isNullOrBlank()) {
+                insertBlockAfter(
+                    focusedBlockId,
+                    NoteBlock.HeadingBlock(level = 1, showLine = true, lineColorHex = hex)
+                )
+            }
+        },
+        onApplyHeadingTextColor = { hex ->
+            val heading = targetHeading
+            if (heading != null) {
+                replaceBlock(heading.id) { (it as NoteBlock.HeadingBlock).copy(textColorHex = hex) }
+            } else if (!hex.isNullOrBlank()) {
+                insertBlockAfter(focusedBlockId, NoteBlock.HeadingBlock(level = 1, textColorHex = hex))
+            }
+        },
+        onApplyHeadingFont = { fontId ->
+            val heading = targetHeading
+            if (heading != null) {
+                replaceBlock(heading.id) { (it as NoteBlock.HeadingBlock).copy(fontId = fontId) }
+            } else if (!fontId.isNullOrBlank()) {
+                insertBlockAfter(focusedBlockId, NoteBlock.HeadingBlock(level = 1, fontId = fontId))
+            }
+        },
+        onApplyTextFont = { fontId ->
+            applyFormattingToFocused { block ->
+                block.copy(fontId = fontId)
+            }
+        },
+        onUpdateHeadingFon = { patch ->
+            val heading = targetHeading
+            if (heading != null) {
+                replaceBlock(heading.id) {
+                    val h = it as NoteBlock.HeadingBlock
+                    h.copy(
+                        showBg = patch.showBg ?: h.showBg,
+                        bgShape = patch.bgShape ?: h.bgShape,
+                        bgCorner = patch.bgCorner ?: h.bgCorner,
+                        bgStrength = patch.bgStrength ?: h.bgStrength,
+                        showLine = patch.showLine ?: h.showLine,
+                        lineStyle = patch.lineStyle ?: h.lineStyle,
+                        waveSide = patch.waveSide ?: h.waveSide,
+                        lineThickness = patch.lineThickness ?: h.lineThickness,
+                        showLeftBar = patch.showLeftBar ?: h.showLeftBar
+                    )
+                }
+            } else {
+                insertBlockAfter(
+                    focusedBlockId,
+                    NoteBlock.HeadingBlock(
+                        level = 1,
+                        showBg = patch.showBg ?: true,
+                        bgShape = patch.bgShape ?: NoteHeadingBgShape.GRADIENT,
+                        bgCorner = patch.bgCorner ?: NoteHeadingBgCorner.SOFT,
+                        bgStrength = patch.bgStrength ?: NoteHeadingBgStrength.MEDIUM,
+                        showLine = patch.showLine ?: false,
+                        lineStyle = patch.lineStyle ?: NoteHeadingLineStyle.SOLID,
+                        waveSide = patch.waveSide ?: NoteHeadingWaveSide.RIGHT,
+                        lineThickness = patch.lineThickness ?: NoteHeadingLineThickness.MEDIUM,
+                        showLeftBar = patch.showLeftBar ?: true
+                    )
+                )
+            }
+        },
+        onSelectHeadingAlign = { align ->
+            val heading = targetHeading
+            if (heading != null) {
+                replaceBlock(heading.id) { (it as NoteBlock.HeadingBlock).copy(align = align) }
+            } else {
+                insertBlockAfter(focusedBlockId, NoteBlock.HeadingBlock(level = 1, align = align))
+            }
+        },
+        onAddHeading = {
+            insertBlockAfter(focusedBlockId, NoteBlock.HeadingBlock(level = 1))
+        },
+        onToggleListStyle = { style ->
+            applyFormattingToFocused { block ->
+                block.copy(listStyle = if (block.listStyle == style) NoteListStyle.NONE else style)
+            }
+        },
+        onSelectAlign = { align ->
+            val current = focusedBlock
+            if (current is NoteBlock.HeadingBlock) {
+                replaceBlock(current.id) { (it as NoteBlock.HeadingBlock).copy(align = align) }
+            } else if (current is NoteBlock.TextBlock) {
+                replaceBlock(current.id) { (it as NoteBlock.TextBlock).copy(align = align) }
+            } else {
+                applyFormattingToFocused { it.copy(align = align) }
+            }
+        },
+        onToggleQuote = {
+            applyFormattingToFocused { block ->
+                block.copy(isQuote = !block.isQuote)
+            }
+        },
+        onInsertDivider = {
+            insertBlockAfter(focusedBlockId, NoteBlock.DividerBlock())
+        },
+        onChangeIndent = { delta ->
+            applyFormattingToFocused { block ->
+                block.copy(indentLevel = (block.indentLevel + delta).coerceIn(0, 4))
+            }
+        },
+        onSelectHeadingLevel = { level ->
+            val current = focusedBlock
+            if (current is NoteBlock.HeadingBlock) {
+                if (current.level == level) {
+                    replaceBlock(current.id) {
+                        NoteBlock.TextBlock(
+                            id = current.id,
+                            text = current.text,
+                            align = current.align,
+                            blockTextColorHex = current.textColorHex,
+                            fontId = current.fontId
+                        )
+                    }
+                } else {
+                    replaceBlock(current.id) { (it as NoteBlock.HeadingBlock).copy(level = level) }
+                }
+            } else if (current is NoteBlock.TextBlock) {
+                replaceBlock(current.id) {
+                    NoteBlock.HeadingBlock(
+                        id = current.id,
+                        text = current.text,
+                        align = current.align,
+                        level = level,
+                        textColorHex = current.blockTextColorHex,
+                        fontId = current.fontId
+                    )
+                }
+            } else {
+                insertBlockAfter(focusedBlockId, NoteBlock.HeadingBlock(level = level))
+            }
+        },
+        onClose = { isFormatBarOpen = false }
+    )
+
+    val latestFormatPanelState by rememberUpdatedState(formatPanelState)
+    val latestFormatPanelCallbacks by rememberUpdatedState(formatPanelCallbacks)
+    val latestThemeColor by rememberUpdatedState(themeColor)
+
+    LaunchedEffect(isInlineEmbeddedMode, isFormatBarOpen, isDrawingOverlayOpen, zikirKey) {
+        if (isInlineEmbeddedMode && !isDrawingOverlayOpen) {
+            ActiveNotesToolsController.updateFormatPanelContent {
+                XiaomiTextFormatPanel(
+                    isOpen = isFormatBarOpen,
+                    state = latestFormatPanelState,
+                    themeColor = latestThemeColor,
+                    isNavBarVisible = ElementVisibilityManager.showNotesBottomBar,
+                    navBarHeightDp = 54.dp,
+                    callbacks = latestFormatPanelCallbacks,
+                    modifier = Modifier.zIndex(39f)
+                )
+            }
+        } else if (isInlineEmbeddedMode) {
+            ActiveNotesToolsController.updateFormatPanelContent(null)
+        }
+    }
+
     if (isInlineEmbeddedMode) {
         Column(
             modifier = modifier
@@ -472,7 +666,9 @@ fun NotesEditorWorkspace(
                 title = document.title,
                 metaLine = document.formattedDateMeta(),
                 themeColor = themeColor,
-                sideMenuStyle = sideMenuStyle,
+                sideMenuStyle = notesSurfaceStyle,
+                showAddPills = showNotesAddPills,
+                cornerRadius = notesCornerRadiusDp,
                 onTitleChange = { newTitle ->
                     persistDocument(document.copy(title = newTitle), syncTitle = true)
                 },
@@ -481,19 +677,17 @@ fun NotesEditorWorkspace(
             )
 
             document.blocks.forEachIndexed { idx, block ->
-                NoteBlockItemView(
-                    block = block,
-                    index = idx,
-                    totalCount = document.blocks.size,
-                    numberedIndex = computeNumberedIndex(document.blocks, idx),
-                    isFocused = focusedBlockId == block.id,
-                    isInsertMenuOpen = insertMenuAnchorBlockId == block.id,
+                val blockStyle = NoteBlockVisualStyle(
                     themeColor = themeColor,
-                    sideMenuStyle = sideMenuStyle,
+                    sideMenuStyle = notesSurfaceStyle,
+                    cornerRadiusDp = notesCornerRadiusDp,
+                    showBlockControls = showNotesBlockControls,
                     bodyFontSizeSp = bodyFontSizeSp,
                     headingFontSizeSp = headingFontSizeSp,
                     lineHeightSp = extraLineHeight,
-                    letterSpacingSp = (noteLetterSpacingOffset * 0.25f).sp,
+                    letterSpacingSp = (noteLetterSpacingOffset * 0.25f).sp
+                )
+                val blockCallbacks = NoteBlockCallbacks(
                     onFocus = {
                         focusedBlockId = block.id
                         if (insertMenuAnchorBlockId != block.id) insertMenuAnchorBlockId = null
@@ -521,21 +715,29 @@ fun NotesEditorWorkspace(
                             else -> Unit
                         }
                     },
-                    onEditDrawing = { drawBlock ->
+                    onOpenImages = { uris, imgIdx ->
+                        val all = document.allEmbeddedImageUris().ifEmpty { uris }
+                        val clickedUri = uris.getOrNull(imgIdx)
+                        val globalIdx = if (clickedUri != null) all.indexOf(clickedUri).coerceAtLeast(0) else 0
+                        onOpenImageViewer(all, globalIdx)
+                    }
+                )
+                val drawingActions = NoteDrawingBlockActions(
+                    isSelected = selectedDrawingBlockId == block.id,
+                    isCaptionEditing = editingDrawingCaptionBlockId == block.id,
+                    onEdit = { drawBlock ->
                         selectedDrawingBlockId = null
                         editingDrawingBlockId = drawBlock.id
                         isDrawingOverlayOpen = true
                     },
-                    isDrawingSelected = selectedDrawingBlockId == block.id,
-                    isDrawingCaptionEditing = editingDrawingCaptionBlockId == block.id,
-                    onToggleDrawingSelected = {
+                    onToggleSelected = {
                         selectedDrawingBlockId = if (selectedDrawingBlockId == block.id) null else block.id
                     },
-                    onToggleDrawingCaption = {
+                    onToggleCaption = {
                         editingDrawingCaptionBlockId = if (editingDrawingCaptionBlockId == block.id) null else block.id
                         selectedDrawingBlockId = null
                     },
-                    onResizeDrawing = { drawBlock ->
+                    onResize = { drawBlock ->
                         val nextScale = when {
                             drawBlock.widthFraction >= 0.90f -> 0.72f
                             drawBlock.widthFraction >= 0.65f -> 0.50f
@@ -543,7 +745,7 @@ fun NotesEditorWorkspace(
                         }
                         replaceBlock(drawBlock.id) { (it as NoteBlock.DrawingBlock).copy(widthFraction = nextScale) }
                     },
-                    onSaveDrawingToGallery = { drawBlock ->
+                    onSaveToGallery = { drawBlock ->
                         val saved = saveDrawingSceneToGallery(context, drawBlock.scene)
                         Toast.makeText(
                             context,
@@ -552,20 +754,25 @@ fun NotesEditorWorkspace(
                         ).show()
                         selectedDrawingBlockId = null
                     },
-                    onDuplicateDrawing = { drawBlock ->
+                    onDuplicate = { drawBlock ->
                         insertBlockAfter(
                             drawBlock.id,
                             drawBlock.copy(id = java.util.UUID.randomUUID().toString())
                         )
                         selectedDrawingBlockId = null
                         Toast.makeText(context, "Çizim kopyalandı", Toast.LENGTH_SHORT).show()
-                    },
-                    onOpenImages = { uris, imgIdx ->
-                        val all = document.allEmbeddedImageUris().ifEmpty { uris }
-                        val clickedUri = uris.getOrNull(imgIdx)
-                        val globalIdx = if (clickedUri != null) all.indexOf(clickedUri).coerceAtLeast(0) else 0
-                        onOpenImageViewer(all, globalIdx)
                     }
+                )
+                NoteBlockItemView(
+                    block = block,
+                    index = idx,
+                    totalCount = document.blocks.size,
+                    numberedIndex = computeNumberedIndex(document.blocks, idx),
+                    isFocused = focusedBlockId == block.id,
+                    isInsertMenuOpen = insertMenuAnchorBlockId == block.id,
+                    style = blockStyle,
+                    callbacks = blockCallbacks,
+                    drawingActions = drawingActions
                 )
             }
 
@@ -604,7 +811,9 @@ fun NotesEditorWorkspace(
                             title = document.title,
                             metaLine = document.formattedDateMeta(),
                             themeColor = themeColor,
-                            sideMenuStyle = sideMenuStyle,
+                            sideMenuStyle = notesSurfaceStyle,
+                            showAddPills = showNotesAddPills,
+                            cornerRadius = notesCornerRadiusDp,
                             onTitleChange = { newTitle ->
                                 persistDocument(document.copy(title = newTitle), syncTitle = true)
                             },
@@ -618,19 +827,17 @@ fun NotesEditorWorkspace(
                         items = document.blocks,
                         key = { _, blk -> blk.id }
                     ) { idx, block ->
-                        NoteBlockItemView(
-                            block = block,
-                            index = idx,
-                            totalCount = document.blocks.size,
-                            numberedIndex = computeNumberedIndex(document.blocks, idx),
-                            isFocused = focusedBlockId == block.id,
-                            isInsertMenuOpen = insertMenuAnchorBlockId == block.id,
+                        val blockStyle = NoteBlockVisualStyle(
                             themeColor = themeColor,
-                            sideMenuStyle = sideMenuStyle,
+                            sideMenuStyle = notesSurfaceStyle,
+                            cornerRadiusDp = notesCornerRadiusDp,
+                            showBlockControls = showNotesBlockControls,
                             bodyFontSizeSp = bodyFontSizeSp,
                             headingFontSizeSp = headingFontSizeSp,
                             lineHeightSp = extraLineHeight,
-                            letterSpacingSp = (noteLetterSpacingOffset * 0.25f).sp,
+                            letterSpacingSp = (noteLetterSpacingOffset * 0.25f).sp
+                        )
+                        val blockCallbacks = NoteBlockCallbacks(
                             onFocus = {
                                 focusedBlockId = block.id
                                 if (insertMenuAnchorBlockId != block.id) insertMenuAnchorBlockId = null
@@ -658,21 +865,29 @@ fun NotesEditorWorkspace(
                                     else -> Unit
                                 }
                             },
-                            onEditDrawing = { drawBlock ->
+                            onOpenImages = { uris, imgIdx ->
+                                val all = document.allEmbeddedImageUris().ifEmpty { uris }
+                                val clickedUri = uris.getOrNull(imgIdx)
+                                val globalIdx = if (clickedUri != null) all.indexOf(clickedUri).coerceAtLeast(0) else 0
+                                onOpenImageViewer(all, globalIdx)
+                            }
+                        )
+                        val drawingActions = NoteDrawingBlockActions(
+                            isSelected = selectedDrawingBlockId == block.id,
+                            isCaptionEditing = editingDrawingCaptionBlockId == block.id,
+                            onEdit = { drawBlock ->
                                 selectedDrawingBlockId = null
                                 editingDrawingBlockId = drawBlock.id
                                 isDrawingOverlayOpen = true
                             },
-                            isDrawingSelected = selectedDrawingBlockId == block.id,
-                            isDrawingCaptionEditing = editingDrawingCaptionBlockId == block.id,
-                            onToggleDrawingSelected = {
+                            onToggleSelected = {
                                 selectedDrawingBlockId = if (selectedDrawingBlockId == block.id) null else block.id
                             },
-                            onToggleDrawingCaption = {
+                            onToggleCaption = {
                                 editingDrawingCaptionBlockId = if (editingDrawingCaptionBlockId == block.id) null else block.id
                                 selectedDrawingBlockId = null
                             },
-                            onResizeDrawing = { drawBlock ->
+                            onResize = { drawBlock ->
                                 val nextScale = when {
                                     drawBlock.widthFraction >= 0.90f -> 0.72f
                                     drawBlock.widthFraction >= 0.65f -> 0.50f
@@ -680,7 +895,7 @@ fun NotesEditorWorkspace(
                                 }
                                 replaceBlock(drawBlock.id) { (it as NoteBlock.DrawingBlock).copy(widthFraction = nextScale) }
                             },
-                            onSaveDrawingToGallery = { drawBlock ->
+                            onSaveToGallery = { drawBlock ->
                                 val saved = saveDrawingSceneToGallery(context, drawBlock.scene)
                                 Toast.makeText(
                                     context,
@@ -689,20 +904,25 @@ fun NotesEditorWorkspace(
                                 ).show()
                                 selectedDrawingBlockId = null
                             },
-                            onDuplicateDrawing = { drawBlock ->
+                            onDuplicate = { drawBlock ->
                                 insertBlockAfter(
                                     drawBlock.id,
                                     drawBlock.copy(id = java.util.UUID.randomUUID().toString())
                                 )
                                 selectedDrawingBlockId = null
                                 Toast.makeText(context, "Çizim kopyalandı", Toast.LENGTH_SHORT).show()
-                            },
-                            onOpenImages = { uris, imgIdx ->
-                                val all = document.allEmbeddedImageUris().ifEmpty { uris }
-                                val clickedUri = uris.getOrNull(imgIdx)
-                                val globalIdx = if (clickedUri != null) all.indexOf(clickedUri).coerceAtLeast(0) else 0
-                                onOpenImageViewer(all, globalIdx)
-                            },
+                            }
+                        )
+                        NoteBlockItemView(
+                            block = block,
+                            index = idx,
+                            totalCount = document.blocks.size,
+                            numberedIndex = computeNumberedIndex(document.blocks, idx),
+                            isFocused = focusedBlockId == block.id,
+                            isInsertMenuOpen = insertMenuAnchorBlockId == block.id,
+                            style = blockStyle,
+                            callbacks = blockCallbacks,
+                            drawingActions = drawingActions,
                             modifier = Modifier.offset(y = noteVerticalOffsetDp.dp)
                         )
                     }
@@ -728,90 +948,14 @@ fun NotesEditorWorkspace(
                     }
                 }
 
-                // Alt Format Paneli (T tuşu aktifken)
-                AnimatedVisibility(visible = isFormatBarOpen && !isDrawingOverlayOpen) {
-                    val activeBlockAlign = when (focusedBlock) {
-                        is NoteBlock.HeadingBlock -> focusedBlock.align
-                        is NoteBlock.TextBlock -> focusedBlock.align
-                        else -> NoteTextAlign.LEFT
-                    }
-                    val activeHeadingLevel = (focusedBlock as? NoteBlock.HeadingBlock)?.level ?: 0
-                    XiaomiTextFormatPanel(
-                        focusedTextBlock = focusedTextBlock,
-                        isHeadingFocused = focusedBlock is NoteBlock.HeadingBlock,
-                        activeHeadingLevel = activeHeadingLevel,
-                        activeAlign = activeBlockAlign,
-                        activeIndentLevel = focusedTextBlock?.indentLevel ?: 0,
-                        isQuoteActive = focusedTextBlock?.isQuote == true,
-                        themeColor = themeColor,
-                        onToggleBold = { applySpanOrToggleBlock(NoteSpanType.BOLD) },
-                        onToggleItalic = { applySpanOrToggleBlock(NoteSpanType.ITALIC) },
-                        onToggleUnderline = { applySpanOrToggleBlock(NoteSpanType.UNDERLINE) },
-                        onToggleStrike = { applySpanOrToggleBlock(NoteSpanType.STRIKE) },
-                        onApplyTextColor = { hex -> applySpanOrToggleBlock(NoteSpanType.COLOR, hex) },
-                        onApplyHighlight = { hex -> applySpanOrToggleBlock(NoteSpanType.HIGHLIGHT, hex) },
-                        onToggleListStyle = { style ->
-                            applyFormattingToFocused { block ->
-                                block.copy(listStyle = if (block.listStyle == style) NoteListStyle.NONE else style)
-                            }
-                        },
-                        onSelectAlign = { align ->
-                            val current = focusedBlock
-                            if (current is NoteBlock.HeadingBlock) {
-                                replaceBlock(current.id) { (it as NoteBlock.HeadingBlock).copy(align = align) }
-                            } else if (current is NoteBlock.TextBlock) {
-                                replaceBlock(current.id) { (it as NoteBlock.TextBlock).copy(align = align) }
-                            } else {
-                                applyFormattingToFocused { it.copy(align = align) }
-                            }
-                        },
-                        onToggleQuote = {
-                            applyFormattingToFocused { block ->
-                                block.copy(isQuote = !block.isQuote)
-                            }
-                        },
-                        onInsertDivider = {
-                            insertBlockAfter(focusedBlockId, NoteBlock.DividerBlock())
-                        },
-                        onChangeIndent = { delta ->
-                            applyFormattingToFocused { block ->
-                                block.copy(indentLevel = (block.indentLevel + delta).coerceIn(0, 4))
-                            }
-                        },
-                        onSelectHeadingLevel = { level ->
-                            val current = focusedBlock
-                            if (current is NoteBlock.HeadingBlock) {
-                                if (current.level == level) {
-                                    replaceBlock(current.id) { NoteBlock.TextBlock(id = current.id, text = current.text, align = current.align) }
-                                } else {
-                                    replaceBlock(current.id) { (it as NoteBlock.HeadingBlock).copy(level = level) }
-                                }
-                            } else if (current is NoteBlock.TextBlock) {
-                                replaceBlock(current.id) { NoteBlock.HeadingBlock(id = current.id, text = current.text, align = current.align, level = level) }
-                            } else {
-                                insertBlockAfter(focusedBlockId, NoteBlock.HeadingBlock(level = level))
-                            }
-                        },
-                        onToggleHeading = {
-                            val current = focusedBlock
-                            if (current is NoteBlock.TextBlock) {
-                                replaceBlock(current.id) { NoteBlock.HeadingBlock(id = current.id, text = current.text, align = current.align, level = 1) }
-                            } else if (current is NoteBlock.HeadingBlock) {
-                                replaceBlock(current.id) { NoteBlock.TextBlock(id = current.id, text = current.text, align = current.align) }
-                            } else {
-                                insertBlockAfter(focusedBlockId, NoteBlock.HeadingBlock(level = 1))
-                            }
-                        },
-                        onClose = { isFormatBarOpen = false }
-                    )
-                }
-
                 // Alt Bar (Ayarlardan açılıp kapatılabilir)
                 if (ElementVisibilityManager.showNotesBottomBar) {
                     XiaomiNotesBottomToolbar(
                         isRecordingAudio = isRecordingThisNote,
                         isFormatBarOpen = isFormatBarOpen,
                         themeColor = themeColor,
+                        surfaceStyle = notesSurfaceStyle,
+                        cornerRadius = notesCornerRadiusDp,
                         onToolClick = { handleNotesToolTrigger(it) }
                     )
                 }
@@ -825,6 +969,17 @@ fun NotesEditorWorkspace(
                     )
                 }
             }
+
+            // Alttan GPU ile kayan AuraGrid çekmece kabuğu (Biçim / Başlık / Yazı / Vurgu)
+            XiaomiTextFormatPanel(
+                isOpen = isFormatBarOpen && !isDrawingOverlayOpen,
+                state = formatPanelState,
+                themeColor = themeColor,
+                isNavBarVisible = ElementVisibilityManager.showNotesBottomBar,
+                navBarHeightDp = 54.dp,
+                callbacks = formatPanelCallbacks,
+                modifier = Modifier.zIndex(60f)
+            )
         }
     }
 
@@ -890,6 +1045,40 @@ fun NotesEditorWorkspace(
     }
 }
 
+private data class NoteBlockVisualStyle(
+    val themeColor: Color,
+    val sideMenuStyle: OverlaySurfaceStyle,
+    val cornerRadiusDp: Dp,
+    val showBlockControls: Boolean,
+    val bodyFontSizeSp: androidx.compose.ui.unit.TextUnit,
+    val headingFontSizeSp: androidx.compose.ui.unit.TextUnit,
+    val lineHeightSp: androidx.compose.ui.unit.TextUnit,
+    val letterSpacingSp: androidx.compose.ui.unit.TextUnit
+)
+
+private class NoteBlockCallbacks(
+    val onFocus: () -> Unit,
+    val onSelectionChanged: (TextRange) -> Unit,
+    val onUpdateBlock: (NoteBlock) -> Unit,
+    val onToggleInsertMenu: () -> Unit,
+    val onMoveUp: () -> Unit,
+    val onMoveDown: () -> Unit,
+    val onDelete: () -> Unit,
+    val onInsertAction: (NotesToolKind) -> Unit,
+    val onOpenImages: (List<String>, Int) -> Unit
+)
+
+private class NoteDrawingBlockActions(
+    val isSelected: Boolean,
+    val isCaptionEditing: Boolean,
+    val onEdit: (NoteBlock.DrawingBlock) -> Unit,
+    val onToggleSelected: () -> Unit,
+    val onToggleCaption: () -> Unit,
+    val onResize: (NoteBlock.DrawingBlock) -> Unit,
+    val onSaveToGallery: (NoteBlock.DrawingBlock) -> Unit,
+    val onDuplicate: (NoteBlock.DrawingBlock) -> Unit
+)
+
 @Composable
 private fun NoteBlockItemView(
     block: NoteBlock,
@@ -898,29 +1087,9 @@ private fun NoteBlockItemView(
     numberedIndex: Int,
     isFocused: Boolean,
     isInsertMenuOpen: Boolean,
-    themeColor: Color,
-    sideMenuStyle: OverlaySurfaceStyle,
-    bodyFontSizeSp: androidx.compose.ui.unit.TextUnit,
-    headingFontSizeSp: androidx.compose.ui.unit.TextUnit,
-    lineHeightSp: androidx.compose.ui.unit.TextUnit,
-    letterSpacingSp: androidx.compose.ui.unit.TextUnit,
-    onFocus: () -> Unit,
-    onSelectionChanged: (TextRange) -> Unit,
-    onUpdateBlock: (NoteBlock) -> Unit,
-    onToggleInsertMenu: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-    onDelete: () -> Unit,
-    onInsertAction: (NotesToolKind) -> Unit,
-    onEditDrawing: (NoteBlock.DrawingBlock) -> Unit,
-    isDrawingSelected: Boolean,
-    isDrawingCaptionEditing: Boolean,
-    onToggleDrawingSelected: () -> Unit,
-    onToggleDrawingCaption: () -> Unit,
-    onResizeDrawing: (NoteBlock.DrawingBlock) -> Unit,
-    onSaveDrawingToGallery: (NoteBlock.DrawingBlock) -> Unit,
-    onDuplicateDrawing: (NoteBlock.DrawingBlock) -> Unit,
-    onOpenImages: (List<String>, Int) -> Unit,
+    style: NoteBlockVisualStyle,
+    callbacks: NoteBlockCallbacks,
+    drawingActions: NoteDrawingBlockActions,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -928,570 +1097,880 @@ private fun NoteBlockItemView(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         when (block) {
-            is NoteBlock.HeadingBlock -> {
-                val headingAlign = when (block.align) {
-                    NoteTextAlign.LEFT -> TextAlign.Start
-                    NoteTextAlign.CENTER -> TextAlign.Center
-                    NoteTextAlign.RIGHT -> TextAlign.End
-                }
-                val levelFontSize = when (block.level) {
-                    1 -> (headingFontSizeSp.value + 4f).sp
-                    2 -> (headingFontSizeSp.value + 1f).sp
-                    else -> (headingFontSizeSp.value - 1.5f).coerceAtLeast(14f).sp
-                }
-                val barHeight = when (block.level) {
-                    1 -> 24.dp
-                    2 -> 20.dp
-                    else -> 17.dp
-                }
-                val focusRequester = remember(block.id) { FocusRequester() }
-                val headingTextStyle = TextStyle(
-                    fontFamily = LocalTurkishFontFamily.current,
-                    fontSize = levelFontSize,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF0F172A),
-                    textAlign = headingAlign
+            is NoteBlock.HeadingBlock -> NoteHeadingBlockView(
+                block = block,
+                index = index,
+                totalCount = totalCount,
+                isFocused = isFocused,
+                isInsertMenuOpen = isInsertMenuOpen,
+                style = style,
+                callbacks = callbacks
+            )
+            is NoteBlock.DividerBlock -> NoteDividerBlockView(
+                index = index,
+                totalCount = totalCount,
+                isFocused = isFocused,
+                isInsertMenuOpen = isInsertMenuOpen,
+                style = style,
+                callbacks = callbacks
+            )
+            is NoteBlock.TextBlock -> NoteTextBlockView(
+                block = block,
+                index = index,
+                totalCount = totalCount,
+                numberedIndex = numberedIndex,
+                isFocused = isFocused,
+                isInsertMenuOpen = isInsertMenuOpen,
+                style = style,
+                callbacks = callbacks
+            )
+            is NoteBlock.ChecklistBlock -> NoteChecklistBlockView(
+                block = block,
+                index = index,
+                totalCount = totalCount,
+                isFocused = isFocused,
+                isInsertMenuOpen = isInsertMenuOpen,
+                style = style,
+                callbacks = callbacks
+            )
+            is NoteBlock.VoiceBlock -> NoteVoiceBlockView(
+                block = block,
+                index = index,
+                totalCount = totalCount,
+                isInsertMenuOpen = isInsertMenuOpen,
+                style = style,
+                callbacks = callbacks
+            )
+            is NoteBlock.ImageBlock -> NoteImageBlockView(
+                block = block,
+                index = index,
+                totalCount = totalCount,
+                isInsertMenuOpen = isInsertMenuOpen,
+                style = style,
+                callbacks = callbacks
+            )
+            is NoteBlock.DrawingBlock -> NoteDrawingBlockView(
+                block = block,
+                index = index,
+                totalCount = totalCount,
+                isInsertMenuOpen = isInsertMenuOpen,
+                style = style,
+                callbacks = callbacks,
+                drawingActions = drawingActions
+            )
+        }
+
+        if (isInsertMenuOpen) {
+            NotesInsertBetweenBar(
+                themeColor = style.themeColor,
+                sideMenuStyle = style.sideMenuStyle,
+                cornerRadius = style.cornerRadiusDp,
+                onInsertHeading = { callbacks.onInsertAction(NotesToolKind.ADD_HEADING) },
+                onInsertText = { callbacks.onInsertAction(NotesToolKind.ADD_NOTE) },
+                onInsertChecklist = { callbacks.onInsertAction(NotesToolKind.CHECKLIST) },
+                onInsertVoice = { callbacks.onInsertAction(NotesToolKind.VOICE) },
+                onInsertImage = { callbacks.onInsertAction(NotesToolKind.IMAGE) },
+                onInsertDrawing = { callbacks.onInsertAction(NotesToolKind.DRAWING) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun NoteHeadingBlockView(
+    block: NoteBlock.HeadingBlock,
+    index: Int,
+    totalCount: Int,
+    isFocused: Boolean,
+    isInsertMenuOpen: Boolean,
+    style: NoteBlockVisualStyle,
+    callbacks: NoteBlockCallbacks
+) {
+    val headingAlign = when (block.align) {
+        NoteTextAlign.LEFT -> TextAlign.Start
+        NoteTextAlign.CENTER -> TextAlign.Center
+        NoteTextAlign.RIGHT -> TextAlign.End
+    }
+    val levelFontSize = when (block.level) {
+        1 -> (style.headingFontSizeSp.value + 4f).sp
+        2 -> (style.headingFontSizeSp.value + 1f).sp
+        else -> (style.headingFontSizeSp.value - 1.5f).coerceAtLeast(14f).sp
+    }
+    val barHeight = when (block.level) {
+        1 -> 24.dp
+        2 -> 20.dp
+        else -> 17.dp
+    }
+    val focusRequester = remember(block.id) { FocusRequester() }
+    val headingAccentColor = parseHexColorOrDefault(block.accentColorHex, style.themeColor)
+    val headingLineColor = parseHexColorOrDefault(block.lineColorHex ?: block.accentColorHex, style.themeColor)
+    val headingTextColor = parseHexColorOrDefault(block.textColorHex, Color(0xFF0F172A))
+    val resolvedHeadingFont = if (!block.fontId.isNullOrBlank()) {
+        com.example.ui.fontstudio.StudioFontCatalog.resolveFontFamily(block.fontId)
+    } else {
+        LocalTurkishFontFamily.current
+    }
+    val headingTextStyle = TextStyle(
+        fontFamily = resolvedHeadingFont,
+        fontSize = levelFontSize,
+        fontWeight = FontWeight.Bold,
+        color = headingTextColor,
+        textAlign = headingAlign
+    )
+    val placeholderText = "Bölüm başlığı..."
+    val rowArrangement = when (block.align) {
+        NoteTextAlign.LEFT -> Arrangement.Start
+        NoteTextAlign.CENTER -> Arrangement.Center
+        NoteTextAlign.RIGHT -> Arrangement.End
+    }
+    val strengthAlpha = block.bgStrength.alpha
+    val headingBgShape = when (block.bgShape) {
+        NoteHeadingBgShape.CAPSULE -> RoundedCornerShape(50)
+        else -> RoundedCornerShape(block.bgCorner.radiusDp.dp)
+    }
+    val headingGradientBrush = if (!block.showBg) {
+        SolidColor(Color.Transparent)
+    } else when (block.bgShape) {
+        NoteHeadingBgShape.GRADIENT -> when (block.align) {
+            NoteTextAlign.LEFT -> Brush.horizontalGradient(
+                colors = listOf(
+                    headingAccentColor.copy(alpha = strengthAlpha),
+                    headingAccentColor.copy(alpha = strengthAlpha * 0.50f),
+                    headingAccentColor.copy(alpha = strengthAlpha * 0.14f),
+                    Color.Transparent
                 )
-                val placeholderText = "Bölüm başlığı..."
-                val rowArrangement = when (block.align) {
-                    NoteTextAlign.LEFT -> Arrangement.Start
-                    NoteTextAlign.CENTER -> Arrangement.Center
-                    NoteTextAlign.RIGHT -> Arrangement.End
-                }
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { focusRequester.requestFocus() },
-                        horizontalArrangement = rowArrangement,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.dp)
-                                .height(barHeight)
-                                .background(themeColor, RoundedCornerShape(2.dp))
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier.weight(1f, fill = false),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Text(
-                                text = block.text.ifEmpty { placeholderText },
-                                style = headingTextStyle.copy(color = Color.Transparent),
-                                modifier = Modifier
-                                    .widthIn(min = 2.dp)
-                                    .padding(end = 2.dp)
-                            )
-                            BasicTextField(
-                                value = block.text,
-                                onValueChange = { onUpdateBlock(block.copy(text = it)) },
-                                textStyle = headingTextStyle,
-                                cursorBrush = SolidColor(themeColor),
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .focusRequester(focusRequester)
-                                    .onFocusChanged { if (it.isFocused) onFocus() },
-                                decorationBox = { inner ->
-                                    Box(modifier = Modifier.fillMaxWidth()) {
-                                        if (block.text.isEmpty()) {
-                                            Text(
-                                                text = placeholderText,
-                                                style = headingTextStyle.copy(color = Color(0xFFCBD5E1)),
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                        }
-                                        inner()
-                                    }
-                                }
-                            )
-                        }
-                    }
-
-                    if (isFocused || isInsertMenuOpen) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            NotesBlockControlsRow(
-                                canMoveUp = index > 0,
-                                canMoveDown = index < totalCount - 1,
-                                canDelete = totalCount > 1 || block.text.isNotEmpty(),
-                                isInsertMenuOpen = isInsertMenuOpen,
-                                themeColor = themeColor,
-                                sideMenuStyle = sideMenuStyle,
-                                onToggleInsertMenu = onToggleInsertMenu,
-                                onMoveUp = onMoveUp,
-                                onMoveDown = onMoveDown,
-                                onDelete = onDelete
-                            )
-                        }
-                    }
-                }
-            }
-
-            is NoteBlock.DividerBlock -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onFocus() }
-                        .padding(vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(Color(0xFFCBD5E1))
-                    )
-                    if (isFocused || isInsertMenuOpen) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            NotesBlockControlsRow(
-                                canMoveUp = index > 0,
-                                canMoveDown = index < totalCount - 1,
-                                canDelete = true,
-                                isInsertMenuOpen = isInsertMenuOpen,
-                                themeColor = themeColor,
-                                sideMenuStyle = sideMenuStyle,
-                                onToggleInsertMenu = onToggleInsertMenu,
-                                onMoveUp = onMoveUp,
-                                onMoveDown = onMoveDown,
-                                onDelete = onDelete
-                            )
-                        }
-                    }
-                }
-            }
-
-            is NoteBlock.TextBlock -> {
-                var tfv by remember(block.id, block.text) {
-                    mutableStateOf(TextFieldValue(text = block.text, selection = TextRange(block.text.length)))
-                }
-                val focusRequester = remember(block.id) { FocusRequester() }
-                val visualTx = NotesRichTextVisualTransformation(block)
-                val bodyAlign = when (block.align) {
-                    NoteTextAlign.LEFT -> TextAlign.Start
-                    NoteTextAlign.CENTER -> TextAlign.Center
-                    NoteTextAlign.RIGHT -> TextAlign.End
-                }
-                val rowArrangement = when (block.align) {
-                    NoteTextAlign.LEFT -> Arrangement.Start
-                    NoteTextAlign.CENTER -> Arrangement.Center
-                    NoteTextAlign.RIGHT -> Arrangement.End
-                }
-                val indentDp = (block.indentLevel.coerceIn(0, 4) * 20).dp
-                val placeholderText = if (index == 0) "Not yazmaya başla..." else "Yazmaya başla..."
-                val bodyTextStyle = TextStyle(
-                    fontFamily = LocalTurkishFontFamily.current,
-                    fontSize = bodyFontSizeSp,
-                    fontStyle = if (block.isQuote) FontStyle.Italic else FontStyle.Normal,
-                    lineHeight = lineHeightSp,
-                    letterSpacing = letterSpacingSp,
-                    color = if (block.isQuote) Color(0xFF475569) else Color(0xFF1E293B),
-                    textAlign = bodyAlign
+            )
+            NoteTextAlign.CENTER -> Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    headingAccentColor.copy(alpha = strengthAlpha * 0.55f),
+                    headingAccentColor.copy(alpha = strengthAlpha),
+                    headingAccentColor.copy(alpha = strengthAlpha * 0.55f),
+                    Color.Transparent
                 )
-                val sizerDisplay = remember(block.text, block.spans, block.blockBold, block.blockItalic, block.blockUnderline, block.blockStrike, placeholderText) {
-                    val raw = block.text.ifEmpty { placeholderText }
-                    if (block.text.isEmpty()) androidx.compose.ui.text.AnnotatedString(raw)
-                    else buildRichAnnotatedString(raw, block)
-                }
-                Column(
+            )
+            NoteTextAlign.RIGHT -> Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    headingAccentColor.copy(alpha = strengthAlpha * 0.14f),
+                    headingAccentColor.copy(alpha = strengthAlpha * 0.50f),
+                    headingAccentColor.copy(alpha = strengthAlpha)
+                )
+            )
+        }
+        NoteHeadingBgShape.SOLID, NoteHeadingBgShape.CAPSULE ->
+            SolidColor(headingAccentColor.copy(alpha = strengthAlpha))
+        NoteHeadingBgShape.UNDERLINE, NoteHeadingBgShape.NONE ->
+            SolidColor(Color.Transparent)
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        val showLeftBarVisual = block.showLeftBar
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = barHeight + 10.dp)
+                    .clip(headingBgShape)
+                    .background(headingGradientBrush)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        try { focusRequester.requestFocus() } catch (_: Exception) {}
+                    }
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                horizontalArrangement = rowArrangement,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = if (block.align == NoteTextAlign.RIGHT) 0.dp else indentDp,
-                            end = if (block.align == NoteTextAlign.RIGHT) indentDp else 0.dp
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .width(3.dp)
+                        .height(barHeight)
+                        .background(
+                            if (showLeftBarVisual) {
+                                Brush.verticalGradient(
+                                    listOf(
+                                        headingAccentColor,
+                                        headingAccentColor.copy(alpha = 0.72f)
+                                    )
+                                )
+                            } else {
+                                SolidColor(Color.Transparent)
+                            },
+                            RoundedCornerShape(2.dp)
+                        )
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier.weight(1f, fill = false),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    Row(
+                    Text(
+                        text = block.text.ifEmpty { placeholderText },
+                        style = headingTextStyle.copy(color = Color.Transparent),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { focusRequester.requestFocus() },
-                        horizontalArrangement = rowArrangement,
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        if (block.isQuote) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(top = 3.dp, end = 10.dp)
-                                    .width(3.dp)
-                                    .height(22.dp)
-                                    .background(Color(0xFFCBD5E1), RoundedCornerShape(2.dp))
-                            )
-                        }
-                        if (block.listStyle == NoteListStyle.BULLET) {
-                            Text(
-                                text = "•",
-                                style = TextStyle(fontSize = bodyFontSizeSp, fontWeight = FontWeight.Bold, color = themeColor),
-                                modifier = Modifier.padding(end = 8.dp, top = 2.dp)
-                            )
-                        } else if (block.listStyle == NoteListStyle.NUMBERED) {
-                            Text(
-                                text = "$numberedIndex.",
-                                style = TextStyle(fontSize = bodyFontSizeSp, fontWeight = FontWeight.SemiBold, color = themeColor),
-                                modifier = Modifier.padding(end = 8.dp, top = 2.dp)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier.weight(1f, fill = false),
-                            contentAlignment = Alignment.TopStart
-                        ) {
-                            Text(
-                                text = sizerDisplay,
-                                style = bodyTextStyle.copy(color = Color.Transparent),
-                                modifier = Modifier
-                                    .widthIn(min = 2.dp)
-                                    .padding(end = 2.dp)
-                            )
-                            BasicTextField(
-                                value = tfv,
-                                onValueChange = { updated ->
-                                    tfv = updated
-                                    onSelectionChanged(updated.selection)
-                                    if (updated.text != block.text) {
-                                        onUpdateBlock(block.copy(text = updated.text))
-                                    }
-                                },
-                                visualTransformation = visualTx,
-                                textStyle = bodyTextStyle,
-                                cursorBrush = SolidColor(themeColor),
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .focusRequester(focusRequester)
-                                    .onFocusChanged { if (it.isFocused) onFocus() }
-                                    .testTag("notes_text_block_${block.id}"),
-                                decorationBox = { inner ->
-                                    Box(modifier = Modifier.fillMaxWidth()) {
-                                        if (block.text.isEmpty()) {
-                                            Text(
-                                                text = placeholderText,
-                                                style = bodyTextStyle.copy(color = Color(0xFFCBD5E1)),
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                        }
-                                        inner()
-                                    }
-                                }
-                            )
-                        }
-                    }
-                    if (isFocused || isInsertMenuOpen) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            NotesBlockControlsRow(
-                                canMoveUp = index > 0,
-                                canMoveDown = index < totalCount - 1,
-                                canDelete = totalCount > 1 || block.text.isNotEmpty(),
-                                isInsertMenuOpen = isInsertMenuOpen,
-                                themeColor = themeColor,
-                                sideMenuStyle = sideMenuStyle,
-                                onToggleInsertMenu = onToggleInsertMenu,
-                                onMoveUp = onMoveUp,
-                                onMoveDown = onMoveDown,
-                                onDelete = onDelete
-                            )
-                        }
-                    }
-                }
-            }
-
-            is NoteBlock.ChecklistBlock -> {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable {
-                                    onFocus()
-                                    onUpdateBlock(block.copy(isChecked = !block.isChecked))
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .background(if (block.isChecked) themeColor else Color.Transparent)
-                                    .border(
-                                        1.6.dp,
-                                        if (block.isChecked) themeColor else Color(0xFF94A3B8),
-                                        RoundedCornerShape(5.dp)
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (block.isChecked) {
-                                    Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                                }
-                            }
-                        }
-                        BasicTextField(
-                            value = block.text,
-                            onValueChange = { onUpdateBlock(block.copy(text = it)) },
-                            textStyle = TextStyle(
-                                fontFamily = LocalTurkishFontFamily.current,
-                                fontSize = bodyFontSizeSp,
-                                color = if (block.isChecked) Color(0xFF94A3B8) else Color(0xFF1E293B),
-                                textDecoration = if (block.isChecked) TextDecoration.LineThrough else TextDecoration.None
-                            ),
-                            cursorBrush = SolidColor(themeColor),
-                            modifier = Modifier
-                                .weight(1f)
-                                .onFocusChanged { if (it.isFocused) onFocus() },
-                            decorationBox = { inner ->
-                                Box {
-                                    if (block.text.isEmpty()) {
-                                        Text(
-                                            text = "Yapılacak madde...",
-                                            style = TextStyle(fontSize = bodyFontSizeSp, color = Color(0xFFCBD5E1))
-                                        )
-                                    }
-                                    inner()
-                                }
-                            }
-                        )
-                    }
-                    if (isFocused || isInsertMenuOpen) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            NotesBlockControlsRow(
-                                canMoveUp = index > 0,
-                                canMoveDown = index < totalCount - 1,
-                                canDelete = true,
-                                isInsertMenuOpen = isInsertMenuOpen,
-                                themeColor = themeColor,
-                                sideMenuStyle = sideMenuStyle,
-                                onToggleInsertMenu = onToggleInsertMenu,
-                                onMoveUp = onMoveUp,
-                                onMoveDown = onMoveDown,
-                                onDelete = onDelete
-                            )
-                        }
-                    }
-                }
-            }
-
-            is NoteBlock.VoiceBlock -> {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    NotesSavedVoiceCard(
-                        block = block,
-                        onDelete = onDelete
+                            .widthIn(min = 2.dp)
+                            .padding(end = 2.dp)
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        NotesBlockControlsRow(
-                            canMoveUp = index > 0,
-                            canMoveDown = index < totalCount - 1,
-                            canDelete = true,
-                            isInsertMenuOpen = isInsertMenuOpen,
-                            themeColor = themeColor,
-                            sideMenuStyle = sideMenuStyle,
-                            onToggleInsertMenu = onToggleInsertMenu,
-                            onMoveUp = onMoveUp,
-                            onMoveDown = onMoveDown,
-                            onDelete = onDelete
-                        )
-                    }
-                }
-            }
-
-            is NoteBlock.ImageBlock -> {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (block.uris.size == 1) {
-                        Card(
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(1.45f)
-                                .clickable { onOpenImages(block.uris, 0) }
-                        ) {
-                            AsyncImage(
-                                model = block.uris.first(),
-                                contentDescription = "Not Görseli",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            block.uris.chunked(3).forEach { rowUris ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    for (i in 0 until 3) {
-                                        if (i < rowUris.size) {
-                                            val uri = rowUris[i]
-                                            val imgIdx = block.uris.indexOf(uri).coerceAtLeast(0)
-                                            Card(
-                                                shape = RoundedCornerShape(10.dp),
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .aspectRatio(1f)
-                                                    .clickable { onOpenImages(block.uris, imgIdx) }
-                                            ) {
-                                                AsyncImage(
-                                                    model = uri,
-                                                    contentDescription = "Not Görseli",
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize()
-                                                )
-                                            }
-                                        } else {
-                                            Spacer(modifier = Modifier.weight(1f))
-                                        }
-                                    }
+                    BasicTextField(
+                        value = block.text,
+                        onValueChange = { callbacks.onUpdateBlock(block.copy(text = it)) },
+                        textStyle = headingTextStyle,
+                        cursorBrush = SolidColor(headingAccentColor),
+                        modifier = Modifier
+                            .matchParentSize()
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { if (it.isFocused) callbacks.onFocus() },
+                        decorationBox = { inner ->
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                if (block.text.isEmpty()) {
+                                    Text(
+                                        text = placeholderText,
+                                        style = headingTextStyle.copy(color = Color(0xFFCBD5E1)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
                                 }
+                                inner()
                             }
                         }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        NotesBlockControlsRow(
-                            canMoveUp = index > 0,
-                            canMoveDown = index < totalCount - 1,
-                            canDelete = true,
-                            isInsertMenuOpen = isInsertMenuOpen,
-                            themeColor = themeColor,
-                            sideMenuStyle = sideMenuStyle,
-                            onToggleInsertMenu = onToggleInsertMenu,
-                            onMoveUp = onMoveUp,
-                            onMoveDown = onMoveDown,
-                            onDelete = onDelete
-                        )
-                    }
+                    )
                 }
             }
-
-            is NoteBlock.DrawingBlock -> {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        DrawingThumbnailPreview(
-                            scene = block.scene,
-                            isSelected = isDrawingSelected,
-                            modifier = Modifier
-                                .fillMaxWidth(block.widthFraction.coerceIn(0.45f, 1.0f))
-                                .clickable { onToggleDrawingSelected() }
-                                .testTag("drawing_block_preview_${block.id}")
+            // Sabit yükseklikte çizgi alanı — Çizgi açılıp kapansa veya şekil değişse de sayfa oynamaz
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+            ) {
+                if (!block.showLine) return@Canvas
+                val w = size.width
+                val h = size.height
+                val strokePx = block.lineThickness.strokeDp.dp.toPx()
+                when (block.lineStyle) {
+                    NoteHeadingLineStyle.SOLID -> {
+                        drawLine(
+                            color = headingLineColor,
+                            start = Offset(0f, h * 0.35f),
+                            end = Offset(w, h * 0.35f),
+                            strokeWidth = strokePx,
+                            cap = StrokeCap.Round
                         )
-
-                        if (isDrawingSelected) {
-                            NotesDrawingSelectionToolbar(
-                                isCompactSize = block.widthFraction < 0.90f,
-                                sideMenuStyle = sideMenuStyle,
-                                onAddCaption = onToggleDrawingCaption,
-                                onEdit = { onEditDrawing(block) },
-                                onResize = { onResizeDrawing(block) },
-                                onSaveToGallery = { onSaveDrawingToGallery(block) },
-                                onDuplicate = { onDuplicateDrawing(block) },
-                                onDelete = onDelete,
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(horizontal = 6.dp, vertical = 12.dp)
-                            )
+                    }
+                    NoteHeadingLineStyle.TAPERED -> {
+                        val cy = h * 0.38f
+                        val midHalf = (strokePx * 0.65f).coerceAtLeast(1.2.dp.toPx())
+                        val p = Path().apply {
+                            moveTo(0f, cy)
+                            quadraticTo(w * 0.5f, cy - midHalf, w, cy)
+                            quadraticTo(w * 0.5f, cy + midHalf, 0f, cy)
+                            close()
                         }
+                        drawPath(
+                            path = p,
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    headingLineColor.copy(alpha = 0.55f),
+                                    headingLineColor,
+                                    headingLineColor.copy(alpha = 0.55f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
                     }
-
-                    if (block.caption.isNotEmpty() || isDrawingCaptionEditing) {
-                        BasicTextField(
-                            value = block.caption,
-                            onValueChange = { onUpdateBlock(block.copy(caption = it)) },
-                            textStyle = TextStyle(
-                                fontFamily = LocalTurkishFontFamily.current,
-                                fontSize = 13.5.sp,
-                                color = Color(0xFF475569)
-                            ),
-                            cursorBrush = SolidColor(themeColor),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp)
-                                .testTag("drawing_block_caption_input"),
-                            decorationBox = { inner ->
-                                Box {
-                                    if (block.caption.isEmpty()) {
-                                        Text(
-                                            text = "Çizime not ekleyin...",
-                                            style = TextStyle(
-                                                fontFamily = LocalTurkishFontFamily.current,
-                                                fontSize = 13.5.sp,
-                                                color = Color(0xFF94A3B8)
-                                            )
-                                        )
-                                    }
-                                    inner()
-                                }
+                    NoteHeadingLineStyle.WAVE -> {
+                        val topY = h * 0.24f
+                        val dipY = h * 0.96f
+                        val endY = h * 0.66f
+                        val p = Path().apply {
+                            if (block.waveSide == NoteHeadingWaveSide.RIGHT) {
+                                moveTo(0f, topY)
+                                lineTo(w * 0.72f, topY)
+                                cubicTo(
+                                    w * 0.84f, topY,
+                                    w * 0.88f, dipY,
+                                    w, endY
+                                )
+                            } else {
+                                moveTo(0f, endY)
+                                cubicTo(
+                                    w * 0.12f, dipY,
+                                    w * 0.16f, topY,
+                                    w * 0.28f, topY
+                                )
+                                lineTo(w, topY)
                             }
+                        }
+                        drawPath(
+                            path = p,
+                            brush = if (block.waveSide == NoteHeadingWaveSide.RIGHT) {
+                                Brush.horizontalGradient(
+                                    colors = listOf(headingLineColor, headingLineColor, headingLineColor.copy(alpha = 0.35f))
+                                )
+                            } else {
+                                Brush.horizontalGradient(
+                                    colors = listOf(headingLineColor.copy(alpha = 0.35f), headingLineColor, headingLineColor)
+                                )
+                            },
+                            style = Stroke(width = strokePx * 0.9f, cap = StrokeCap.Round, join = StrokeJoin.Round)
                         )
                     }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        NotesBlockControlsRow(
-                            canMoveUp = index > 0,
-                            canMoveDown = index < totalCount - 1,
-                            canDelete = true,
-                            isInsertMenuOpen = isInsertMenuOpen,
-                            themeColor = themeColor,
-                            sideMenuStyle = sideMenuStyle,
-                            onToggleInsertMenu = onToggleInsertMenu,
-                            onMoveUp = onMoveUp,
-                            onMoveDown = onMoveDown,
-                            onDelete = onDelete
-                        )
+                    NoteHeadingLineStyle.DOUBLE -> {
+                        val cy = h * 0.38f
+                        val gap = (strokePx * 0.78f + 1.2.dp.toPx())
+                        val each = (strokePx * 0.56f).coerceAtLeast(1.dp.toPx())
+                        drawLine(headingLineColor, Offset(0f, cy - gap), Offset(w, cy - gap), each, StrokeCap.Round)
+                        drawLine(headingLineColor, Offset(0f, cy + gap), Offset(w, cy + gap), each, StrokeCap.Round)
                     }
                 }
             }
         }
 
-        if (isInsertMenuOpen) {
-            NotesInsertBetweenBar(
-                themeColor = themeColor,
-                sideMenuStyle = sideMenuStyle,
-                onInsertHeading = { onInsertAction(NotesToolKind.ADD_HEADING) },
-                onInsertText = { onInsertAction(NotesToolKind.ADD_NOTE) },
-                onInsertChecklist = { onInsertAction(NotesToolKind.CHECKLIST) },
-                onInsertVoice = { onInsertAction(NotesToolKind.VOICE) },
-                onInsertImage = { onInsertAction(NotesToolKind.IMAGE) },
-                onInsertDrawing = { onInsertAction(NotesToolKind.DRAWING) }
+        if (style.showBlockControls && (isFocused || isInsertMenuOpen)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                NotesBlockControlsRow(
+                    canMoveUp = index > 0,
+                    canMoveDown = index < totalCount - 1,
+                    canDelete = totalCount > 1 || block.text.isNotEmpty(),
+                    isInsertMenuOpen = isInsertMenuOpen,
+                    themeColor = style.themeColor,
+                    sideMenuStyle = style.sideMenuStyle,
+                    cornerRadius = style.cornerRadiusDp,
+                    onToggleInsertMenu = callbacks.onToggleInsertMenu,
+                    onMoveUp = callbacks.onMoveUp,
+                    onMoveDown = callbacks.onMoveDown,
+                    onDelete = callbacks.onDelete
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteDividerBlockView(
+    index: Int,
+    totalCount: Int,
+    isFocused: Boolean,
+    isInsertMenuOpen: Boolean,
+    style: NoteBlockVisualStyle,
+    callbacks: NoteBlockCallbacks
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { callbacks.onFocus() }
+            .padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(Color(0xFFCBD5E1))
+        )
+        if (style.showBlockControls && (isFocused || isInsertMenuOpen)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                NotesBlockControlsRow(
+                    canMoveUp = index > 0,
+                    canMoveDown = index < totalCount - 1,
+                    canDelete = true,
+                    isInsertMenuOpen = isInsertMenuOpen,
+                    themeColor = style.themeColor,
+                    sideMenuStyle = style.sideMenuStyle,
+                    cornerRadius = style.cornerRadiusDp,
+                    onToggleInsertMenu = callbacks.onToggleInsertMenu,
+                    onMoveUp = callbacks.onMoveUp,
+                    onMoveDown = callbacks.onMoveDown,
+                    onDelete = callbacks.onDelete
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteTextBlockView(
+    block: NoteBlock.TextBlock,
+    index: Int,
+    totalCount: Int,
+    numberedIndex: Int,
+    isFocused: Boolean,
+    isInsertMenuOpen: Boolean,
+    style: NoteBlockVisualStyle,
+    callbacks: NoteBlockCallbacks
+) {
+    var tfv by remember(block.id, block.text) {
+        mutableStateOf(TextFieldValue(text = block.text, selection = TextRange(block.text.length)))
+    }
+    val focusRequester = remember(block.id) { FocusRequester() }
+    val visualTx = NotesRichTextVisualTransformation(block)
+    val bodyAlign = when (block.align) {
+        NoteTextAlign.LEFT -> TextAlign.Start
+        NoteTextAlign.CENTER -> TextAlign.Center
+        NoteTextAlign.RIGHT -> TextAlign.End
+    }
+    val rowArrangement = when (block.align) {
+        NoteTextAlign.LEFT -> Arrangement.Start
+        NoteTextAlign.CENTER -> Arrangement.Center
+        NoteTextAlign.RIGHT -> Arrangement.End
+    }
+    val indentDp = (block.indentLevel.coerceIn(0, 4) * 20).dp
+    val placeholderText = if (index == 0) "Not yazmaya başla..." else "Yazmaya başla..."
+    val resolvedBodyFont = if (!block.fontId.isNullOrBlank()) {
+        com.example.ui.fontstudio.StudioFontCatalog.resolveFontFamily(block.fontId)
+    } else {
+        LocalTurkishFontFamily.current
+    }
+    val bodyTextStyle = TextStyle(
+        fontFamily = resolvedBodyFont,
+        fontSize = style.bodyFontSizeSp,
+        fontStyle = if (block.isQuote) FontStyle.Italic else FontStyle.Normal,
+        lineHeight = style.lineHeightSp,
+        letterSpacing = style.letterSpacingSp,
+        color = if (block.isQuote) Color(0xFF475569) else Color(0xFF1E293B),
+        textAlign = bodyAlign
+    )
+    val sizerDisplay = remember(
+        block.text,
+        block.spans,
+        block.blockBold,
+        block.blockItalic,
+        block.blockUnderline,
+        block.blockStrike,
+        placeholderText
+    ) {
+        val raw = block.text.ifEmpty { placeholderText }
+        if (block.text.isEmpty()) androidx.compose.ui.text.AnnotatedString(raw)
+        else buildRichAnnotatedString(raw, block)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = if (block.align == NoteTextAlign.RIGHT) 0.dp else indentDp,
+                end = if (block.align == NoteTextAlign.RIGHT) indentDp else 0.dp
+            ),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    try { focusRequester.requestFocus() } catch (_: Exception) {}
+                },
+            horizontalArrangement = rowArrangement,
+            verticalAlignment = Alignment.Top
+        ) {
+            if (block.isQuote) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 3.dp, end = 10.dp)
+                        .width(3.dp)
+                        .height(22.dp)
+                        .background(Color(0xFFCBD5E1), RoundedCornerShape(2.dp))
+                )
+            }
+            if (block.listStyle == NoteListStyle.BULLET) {
+                Text(
+                    text = "•",
+                    style = TextStyle(fontSize = style.bodyFontSizeSp, fontWeight = FontWeight.Bold, color = style.themeColor),
+                    modifier = Modifier.padding(end = 8.dp, top = 2.dp)
+                )
+            } else if (block.listStyle == NoteListStyle.NUMBERED) {
+                Text(
+                    text = "$numberedIndex.",
+                    style = TextStyle(fontSize = style.bodyFontSizeSp, fontWeight = FontWeight.SemiBold, color = style.themeColor),
+                    modifier = Modifier.padding(end = 8.dp, top = 2.dp)
+                )
+            }
+            Box(
+                modifier = Modifier.weight(1f, fill = false),
+                contentAlignment = Alignment.TopStart
+            ) {
+                Text(
+                    text = sizerDisplay,
+                    style = bodyTextStyle.copy(color = Color.Transparent),
+                    modifier = Modifier
+                        .widthIn(min = 2.dp)
+                        .padding(end = 2.dp)
+                )
+                BasicTextField(
+                    value = tfv,
+                    onValueChange = { updated ->
+                        tfv = updated
+                        callbacks.onSelectionChanged(updated.selection)
+                        if (updated.text != block.text) {
+                            callbacks.onUpdateBlock(block.copy(text = updated.text))
+                        }
+                    },
+                    visualTransformation = visualTx,
+                    textStyle = bodyTextStyle,
+                    cursorBrush = SolidColor(style.themeColor),
+                    modifier = Modifier
+                        .matchParentSize()
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { if (it.isFocused) callbacks.onFocus() }
+                        .testTag("notes_text_block_${block.id}"),
+                    decorationBox = { inner ->
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            if (block.text.isEmpty()) {
+                                Text(
+                                    text = placeholderText,
+                                    style = bodyTextStyle.copy(color = Color(0xFFCBD5E1)),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            inner()
+                        }
+                    }
+                )
+            }
+        }
+        if (style.showBlockControls && (isFocused || isInsertMenuOpen)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                NotesBlockControlsRow(
+                    canMoveUp = index > 0,
+                    canMoveDown = index < totalCount - 1,
+                    canDelete = totalCount > 1 || block.text.isNotEmpty(),
+                    isInsertMenuOpen = isInsertMenuOpen,
+                    themeColor = style.themeColor,
+                    sideMenuStyle = style.sideMenuStyle,
+                    cornerRadius = style.cornerRadiusDp,
+                    onToggleInsertMenu = callbacks.onToggleInsertMenu,
+                    onMoveUp = callbacks.onMoveUp,
+                    onMoveDown = callbacks.onMoveDown,
+                    onDelete = callbacks.onDelete
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteChecklistBlockView(
+    block: NoteBlock.ChecklistBlock,
+    index: Int,
+    totalCount: Int,
+    isFocused: Boolean,
+    isInsertMenuOpen: Boolean,
+    style: NoteBlockVisualStyle,
+    callbacks: NoteBlockCallbacks
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable {
+                        callbacks.onFocus()
+                        callbacks.onUpdateBlock(block.copy(isChecked = !block.isChecked))
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(if (block.isChecked) style.themeColor else Color.Transparent)
+                        .border(
+                            1.6.dp,
+                            if (block.isChecked) style.themeColor else Color(0xFF94A3B8),
+                            RoundedCornerShape(5.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (block.isChecked) {
+                        Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                    }
+                }
+            }
+            BasicTextField(
+                value = block.text,
+                onValueChange = { callbacks.onUpdateBlock(block.copy(text = it)) },
+                textStyle = TextStyle(
+                    fontFamily = LocalTurkishFontFamily.current,
+                    fontSize = style.bodyFontSizeSp,
+                    color = if (block.isChecked) Color(0xFF94A3B8) else Color(0xFF1E293B),
+                    textDecoration = if (block.isChecked) TextDecoration.LineThrough else TextDecoration.None
+                ),
+                cursorBrush = SolidColor(style.themeColor),
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged { if (it.isFocused) callbacks.onFocus() },
+                decorationBox = { inner ->
+                    Box {
+                        if (block.text.isEmpty()) {
+                            Text(
+                                text = "Yapılacak madde...",
+                                style = TextStyle(fontSize = style.bodyFontSizeSp, color = Color(0xFFCBD5E1))
+                            )
+                        }
+                        inner()
+                    }
+                }
             )
+        }
+        if (style.showBlockControls && (isFocused || isInsertMenuOpen)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                NotesBlockControlsRow(
+                    canMoveUp = index > 0,
+                    canMoveDown = index < totalCount - 1,
+                    canDelete = true,
+                    isInsertMenuOpen = isInsertMenuOpen,
+                    themeColor = style.themeColor,
+                    sideMenuStyle = style.sideMenuStyle,
+                    cornerRadius = style.cornerRadiusDp,
+                    onToggleInsertMenu = callbacks.onToggleInsertMenu,
+                    onMoveUp = callbacks.onMoveUp,
+                    onMoveDown = callbacks.onMoveDown,
+                    onDelete = callbacks.onDelete
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteVoiceBlockView(
+    block: NoteBlock.VoiceBlock,
+    index: Int,
+    totalCount: Int,
+    isInsertMenuOpen: Boolean,
+    style: NoteBlockVisualStyle,
+    callbacks: NoteBlockCallbacks
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        NotesSavedVoiceCard(
+            block = block,
+            onDelete = callbacks.onDelete
+        )
+        if (style.showBlockControls) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                NotesBlockControlsRow(
+                    canMoveUp = index > 0,
+                    canMoveDown = index < totalCount - 1,
+                    canDelete = true,
+                    isInsertMenuOpen = isInsertMenuOpen,
+                    themeColor = style.themeColor,
+                    sideMenuStyle = style.sideMenuStyle,
+                    cornerRadius = style.cornerRadiusDp,
+                    onToggleInsertMenu = callbacks.onToggleInsertMenu,
+                    onMoveUp = callbacks.onMoveUp,
+                    onMoveDown = callbacks.onMoveDown,
+                    onDelete = callbacks.onDelete
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteImageBlockView(
+    block: NoteBlock.ImageBlock,
+    index: Int,
+    totalCount: Int,
+    isInsertMenuOpen: Boolean,
+    style: NoteBlockVisualStyle,
+    callbacks: NoteBlockCallbacks
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (block.uris.size == 1) {
+            Card(
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1.45f)
+                    .clickable { callbacks.onOpenImages(block.uris, 0) }
+            ) {
+                AsyncImage(
+                    model = block.uris.first(),
+                    contentDescription = "Not Görseli",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                block.uris.chunked(3).forEach { rowUris ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        for (i in 0 until 3) {
+                            if (i < rowUris.size) {
+                                val uri = rowUris[i]
+                                val imgIdx = block.uris.indexOf(uri).coerceAtLeast(0)
+                                Card(
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f)
+                                        .clickable { callbacks.onOpenImages(block.uris, imgIdx) }
+                                ) {
+                                    AsyncImage(
+                                        model = uri,
+                                        contentDescription = "Not Görseli",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (style.showBlockControls) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                NotesBlockControlsRow(
+                    canMoveUp = index > 0,
+                    canMoveDown = index < totalCount - 1,
+                    canDelete = true,
+                    isInsertMenuOpen = isInsertMenuOpen,
+                    themeColor = style.themeColor,
+                    sideMenuStyle = style.sideMenuStyle,
+                    cornerRadius = style.cornerRadiusDp,
+                    onToggleInsertMenu = callbacks.onToggleInsertMenu,
+                    onMoveUp = callbacks.onMoveUp,
+                    onMoveDown = callbacks.onMoveDown,
+                    onDelete = callbacks.onDelete
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteDrawingBlockView(
+    block: NoteBlock.DrawingBlock,
+    index: Int,
+    totalCount: Int,
+    isInsertMenuOpen: Boolean,
+    style: NoteBlockVisualStyle,
+    callbacks: NoteBlockCallbacks,
+    drawingActions: NoteDrawingBlockActions
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            DrawingThumbnailPreview(
+                scene = block.scene,
+                isSelected = drawingActions.isSelected,
+                modifier = Modifier
+                    .fillMaxWidth(block.widthFraction.coerceIn(0.45f, 1.0f))
+                    .clickable { drawingActions.onToggleSelected() }
+                    .testTag("drawing_block_preview_${block.id}")
+            )
+
+            if (drawingActions.isSelected) {
+                NotesDrawingSelectionToolbar(
+                    isCompactSize = block.widthFraction < 0.90f,
+                    sideMenuStyle = style.sideMenuStyle,
+                    cornerRadius = style.cornerRadiusDp,
+                    onAddCaption = drawingActions.onToggleCaption,
+                    onEdit = { drawingActions.onEdit(block) },
+                    onResize = { drawingActions.onResize(block) },
+                    onSaveToGallery = { drawingActions.onSaveToGallery(block) },
+                    onDuplicate = { drawingActions.onDuplicate(block) },
+                    onDelete = callbacks.onDelete,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 6.dp, vertical = 12.dp)
+                )
+            }
+        }
+
+        if (block.caption.isNotEmpty() || drawingActions.isCaptionEditing) {
+            BasicTextField(
+                value = block.caption,
+                onValueChange = { callbacks.onUpdateBlock(block.copy(caption = it)) },
+                textStyle = TextStyle(
+                    fontFamily = LocalTurkishFontFamily.current,
+                    fontSize = 13.5.sp,
+                    color = Color(0xFF475569)
+                ),
+                cursorBrush = SolidColor(style.themeColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp)
+                    .testTag("drawing_block_caption_input"),
+                decorationBox = { inner ->
+                    Box {
+                        if (block.caption.isEmpty()) {
+                            Text(
+                                text = "Çizime not ekleyin...",
+                                style = TextStyle(
+                                    fontFamily = LocalTurkishFontFamily.current,
+                                    fontSize = 13.5.sp,
+                                    color = Color(0xFF94A3B8)
+                                )
+                            )
+                        }
+                        inner()
+                    }
+                }
+            )
+        }
+
+        if (style.showBlockControls) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                NotesBlockControlsRow(
+                    canMoveUp = index > 0,
+                    canMoveDown = index < totalCount - 1,
+                    canDelete = true,
+                    isInsertMenuOpen = isInsertMenuOpen,
+                    themeColor = style.themeColor,
+                    sideMenuStyle = style.sideMenuStyle,
+                    cornerRadius = style.cornerRadiusDp,
+                    onToggleInsertMenu = callbacks.onToggleInsertMenu,
+                    onMoveUp = callbacks.onMoveUp,
+                    onMoveDown = callbacks.onMoveDown,
+                    onDelete = callbacks.onDelete
+                )
+            }
         }
     }
 }
@@ -1513,6 +1992,7 @@ private fun computeNumberedIndex(blocks: List<NoteBlock>, targetIndex: Int): Int
 private fun NotesDrawingSelectionToolbar(
     isCompactSize: Boolean,
     sideMenuStyle: OverlaySurfaceStyle = OverlaySurfaceStyle.FROSTED_DARK,
+    cornerRadius: Dp = 5.dp,
     onAddCaption: () -> Unit,
     onEdit: () -> Unit,
     onResize: () -> Unit,
@@ -1523,7 +2003,7 @@ private fun NotesDrawingSelectionToolbar(
 ) {
     val palette = resolveSideMenuNotesPalette(sideMenuStyle)
     Surface(
-        shape = RoundedCornerShape(4.dp),
+        shape = RoundedCornerShape(cornerRadius),
         color = palette.surfaceBg,
         shadowElevation = 0.dp,
         border = palette.surfaceBorder,

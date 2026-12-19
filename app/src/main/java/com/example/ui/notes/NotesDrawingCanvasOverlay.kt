@@ -3159,7 +3159,7 @@ fun saveDrawingSceneToGallery(
 
         scene.textBoxes.forEach { box ->
             val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.parseColor(box.colorHex)
+                color = runCatching { android.graphics.Color.parseColor(box.colorHex) }.getOrDefault(android.graphics.Color.DKGRAY)
                 textSize = box.fontSizeSp * 3f
                 isFakeBoldText = true
             }

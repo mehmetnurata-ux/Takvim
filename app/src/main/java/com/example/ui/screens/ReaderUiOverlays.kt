@@ -191,20 +191,22 @@ internal fun BoxScope.ReaderTopOverlayBar(
                                         .testTag("reader_icon_delete")
                                 )
                             }
-                            Icon(
-                                imageVector = if (hasNotificationEnabled) Icons.Default.NotificationsActive else Icons.Default.Notifications,
-                                contentDescription = "Bildirim",
-                                tint = if (hasNotificationEnabled && !isScrolledAwayFromTop) themeColor else iconColorByScroll,
-                                modifier = Modifier
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                        onClick = onNotificationClick
-                                    )
-                                    .padding(horizontal = actionIconPadH, vertical = 8.dp)
-                                    .size(actionIconSize)
-                                    .testTag("reader_icon_notification")
-                            )
+                            if (ElementVisibilityManager.showNotificationButton) {
+                                Icon(
+                                    imageVector = if (hasNotificationEnabled) Icons.Default.NotificationsActive else Icons.Default.Notifications,
+                                    contentDescription = "Bildirim",
+                                    tint = if (hasNotificationEnabled && !isScrolledAwayFromTop) themeColor else iconColorByScroll,
+                                    modifier = Modifier
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = onNotificationClick
+                                        )
+                                        .padding(horizontal = actionIconPadH, vertical = 8.dp)
+                                        .size(actionIconSize)
+                                        .testTag("reader_icon_notification")
+                                )
+                            }
                             if (ElementVisibilityManager.showFilterButton) {
                                 Icon(
                                     imageVector = Icons.Default.Visibility,

@@ -61,9 +61,10 @@ internal object BackupArchiveHelper {
         if (uriStr.isNullOrBlank()) return null
         return try {
             val parsed = Uri.parse(uriStr)
+            val parsedPath = parsed.path
             when {
-                parsed.scheme == "file" && !parsed.path.isNullOrBlank() -> {
-                    val f = File(parsed.path!!)
+                parsed.scheme == "file" && !parsedPath.isNullOrBlank() -> {
+                    val f = File(parsedPath)
                     if (f.exists() && f.isFile && f.canRead() && f.length() > 0L) f else null
                 }
                 uriStr.startsWith("/") -> {

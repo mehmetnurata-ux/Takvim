@@ -236,6 +236,13 @@ fun SettingDetailScreen(
                         )
                     }
                 }
+                "notes" -> {
+                    item {
+                        NotesSettingsContent(
+                            primaryColor = primaryColor
+                        )
+                    }
+                }
                 "desk_clock" -> {
                     item {
                         DeskClockSettingsContent(

@@ -81,8 +81,9 @@ object ElementVisibilityManager {
     var globalNotesLetterSpacingOffset by mutableFloatStateOf(0f)
         private set
 
-    // Okuma Sayfası Öğeleri
+    // Okuma Sayfası ve Notlarım Öğeleri
     var showDeleteButton by mutableStateOf(true)
+    var showNotificationButton by mutableStateOf(true)
     var showFilterButton by mutableStateOf(true)
     var showCategoryButton by mutableStateOf(true)
     var showCloseButton by mutableStateOf(true)
@@ -92,7 +93,11 @@ object ElementVisibilityManager {
     var showAlignmentPill by mutableStateOf(true)
     var keepScreenOnDuringReading by mutableStateOf(false)
     var showNotesBottomBar by mutableStateOf(true)
+    var showNotesAddPills by mutableStateOf(true)
+    var showNotesBlockControls by mutableStateOf(true)
     var showNotesDotGrid by mutableStateOf(false)
+    var notesFloatingCornerStyle by mutableStateOf(com.example.ui.quickaccess.ReaderEnlargedCornerStyle.DP_5)
+    var notesSurfaceStyle by mutableStateOf(com.example.ui.quickaccess.OverlaySurfaceStyle.FROSTED_DARK)
 
     // Kart Görünümü Öğeleri
     var showCustomCoverImages by mutableStateOf(true)
@@ -273,6 +278,7 @@ object ElementVisibilityManager {
         advancedToolbarStyle = if (rawAdvancedStyle == "style_light_modern" || rawAdvancedStyle == "style_default") "style_dark_glass" else rawAdvancedStyle
         enableDragAndDrop = prefs.getBoolean("enable_drag_and_drop", true)
         showDeleteButton = prefs.getBoolean("reader_show_delete", true)
+        showNotificationButton = prefs.getBoolean("reader_show_notification", true)
         showFilterButton = prefs.getBoolean("reader_show_filter", true)
         showCategoryButton = prefs.getBoolean("reader_show_category", true)
         showCloseButton = prefs.getBoolean("reader_show_close", true)
@@ -282,7 +288,15 @@ object ElementVisibilityManager {
         showAlignmentPill = prefs.getBoolean("reader_show_alignment_pill", true)
         keepScreenOnDuringReading = prefs.getBoolean("reader_keep_screen_on", false)
         showNotesBottomBar = prefs.getBoolean("notes_show_bottom_bar", true)
+        showNotesAddPills = prefs.getBoolean("notes_show_add_pills", true)
+        showNotesBlockControls = prefs.getBoolean("notes_show_block_controls", true)
         showNotesDotGrid = prefs.getBoolean("notes_show_dot_grid", false)
+        notesFloatingCornerStyle = com.example.ui.quickaccess.ReaderEnlargedCornerStyle.fromKey(
+            prefs.getString("notes_floating_corner_style", com.example.ui.quickaccess.ReaderEnlargedCornerStyle.DP_5.key)
+        )
+        notesSurfaceStyle = com.example.ui.quickaccess.OverlaySurfaceStyle.fromKey(
+            prefs.getString("notes_surface_style", com.example.ui.quickaccess.OverlaySurfaceStyle.FROSTED_DARK.key)
+        )
 
         showCustomCoverImages = prefs.getBoolean("card_show_custom_cover_images", true)
         showCardTitle = prefs.getBoolean("card_show_title", true)
@@ -408,6 +422,11 @@ object ElementVisibilityManager {
         save(context, "reader_show_delete", visible)
     }
 
+    fun setNotificationButtonVisible(context: Context, visible: Boolean) {
+        showNotificationButton = visible
+        save(context, "reader_show_notification", visible)
+    }
+
     fun setFilterButtonVisible(context: Context, visible: Boolean) {
         showFilterButton = visible
         save(context, "reader_show_filter", visible)
@@ -453,9 +472,31 @@ object ElementVisibilityManager {
         save(context, "notes_show_bottom_bar", visible)
     }
 
+    fun setNotesAddPillsVisible(context: Context, visible: Boolean) {
+        showNotesAddPills = visible
+        save(context, "notes_show_add_pills", visible)
+    }
+
+    fun setNotesBlockControlsVisible(context: Context, visible: Boolean) {
+        showNotesBlockControls = visible
+        save(context, "notes_show_block_controls", visible)
+    }
+
     fun setNotesDotGridVisible(context: Context, visible: Boolean) {
         showNotesDotGrid = visible
         save(context, "notes_show_dot_grid", visible)
+    }
+
+    fun setNotesFloatingCornerStyle(context: Context, style: com.example.ui.quickaccess.ReaderEnlargedCornerStyle) {
+        notesFloatingCornerStyle = style
+        AppPreferencesManager.prefs(context, AppPrefStore.MAIN)
+            .edit().putString("notes_floating_corner_style", style.key).apply()
+    }
+
+    fun setNotesSurfaceStyle(context: Context, style: com.example.ui.quickaccess.OverlaySurfaceStyle) {
+        notesSurfaceStyle = style
+        AppPreferencesManager.prefs(context, AppPrefStore.MAIN)
+            .edit().putString("notes_surface_style", style.key).apply()
     }
 
     fun setCustomCoverImagesVisible(context: Context, visible: Boolean) {

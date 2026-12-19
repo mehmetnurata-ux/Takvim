@@ -583,8 +583,9 @@ object BackupRestoreManager {
 
         val candidatePaths = linkedSetOf<String>()
         try {
-            if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
-                candidatePaths.add(uri.path!!)
+            val uriPath = uri.path
+            if (uri.scheme == "file" && !uriPath.isNullOrBlank()) {
+                candidatePaths.add(uriPath)
             } else if (DocumentsContract.isDocumentUri(context, uri)) {
                 val docId = DocumentsContract.getDocumentId(uri)
                 when (uri.authority) {
